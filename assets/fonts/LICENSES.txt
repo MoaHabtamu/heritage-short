@@ -1,0 +1,11 @@
+Font licences for bundled typography in assets/fonts/:
+
+1. Noto Sans, Noto Sans Ethiopic, Noto Serif Ethiopic
+   - Source: Google Noto Fonts (Ubuntu fonts-noto-core)
+   - Licence: SIL Open Font License 1.1 (OFL-1.1)
+   - Commercial & redistribution use: Permitted under OFL-1.1
+
+2. DejaVu Sans
+   - Source: DejaVu Fonts (Ubuntu fonts-dejavu-core)
+   - Licence: Bitstream Vera / Arev permissive licence (public domain additions)
+   - Commercial & redistribution use: Permitted

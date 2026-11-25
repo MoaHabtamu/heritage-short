@@ -1,0 +1,400 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "title": "Template Heritage Story (Replace With Your Story)",
+    "logline": "A placeholder 9-shot contract used to verify schema, caching, and FFmpeg assembly before drafting your real family story.",
+    "language": "am-ET",
+    "language_name": "Amharic",
+    "subtitle_language": "en",
+    "audience": "Family members watching on mobile phones",
+    "intent": "Warm nostalgic pride in a shared family memory",
+    "target_duration_s": 72,
+    "fps": 24,
+    "revision": 1,
+    "revisions": [
+      {
+        "rev": 1,
+        "at": "2026-11-25T18:00:00+03:00",
+        "source": "initial scaffold template",
+        "changes": [
+          "Initial 9-shot contract template for pipeline verification"
+        ]
+      }
+    ]
+  },
+  "style": {
+    "block": "Warm hand-painted gouache illustration with subtle 35mm film grain, soft golden-hour highland light, ochre and deep indigo palette, subject centered with generous headroom, no text, no watermarks",
+    "negative": "text, signage, letters, watermark, distorted hands, extra fingers, plastic CGI skin",
+    "continuity_anchors": [
+      "white handwoven cotton netela with thin ochre-indigo border",
+      "worn brass coffee pot (jebena) on clay stove"
+    ],
+    "master": {
+      "aspect": "1:1",
+      "size": [1024, 1024]
+    }
+  },
+  "characters": [
+    {
+      "id": "lead",
+      "name": "Elder",
+      "fictional": true,
+      "description": "Fictional elderly Ethiopian storyteller in late 60s, warm weathered smile, white cotton netela shawl with thin ochre-indigo tibeb border, gentle deep-set eyes",
+      "ref_sheet_prompt": "Character portrait reference of fictional elderly Ethiopian storyteller in late 60s wearing white cotton netela with ochre-indigo border, neutral parchment background, front and three-quarter view",
+      "ref_seed": 4201,
+      "consent_ref": "ETHICS.md#consent-01"
+    }
+  ],
+  "locations": [
+    {
+      "id": "highland_home",
+      "description": "Sunlit Ethiopian highland courtyard at dawn with eucalyptus silhouettes and warm clay walls"
+    }
+  ],
+  "defaults": {
+    "keyframe": {
+      "model": "@cf/black-forest-labs/flux-2-klein-4b",
+      "fallback_model": "@cf/black-forest-labs/flux-1-schnell",
+      "candidates": 4,
+      "steps": 4
+    },
+    "motion": {
+      "model": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+      "steps": 20,
+      "size": [640, 640],
+      "frames": 49
+    },
+    "narration": {
+      "model": "gemini-3.8-flash-tts",
+      "voice": "Kore",
+      "style": "warm, unhurried, intimate storyteller at dusk",
+      "pre_pad_s": 0.35,
+      "post_pad_s": 0.45,
+      "batch_threshold": 3
+    }
+  },
+  "shots": [
+    {
+      "id": "s01",
+      "duration_s": 7.5,
+      "beat": "Dawn over the hills",
+      "rationale": "Establishes the highland morning atmosphere and warm palette before introducing the central character.",
+      "shot_size": "extreme_wide",
+      "characters": [],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Mist drifting over terraced Ethiopian highland hills at sunrise, warm amber sky, distant clay homestead",
+        "seed": 1001,
+        "refs": [],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "kenburns",
+        "kenburns": { "from": [1.0, 0.5, 0.5], "to": [1.10, 0.5, 0.44] }
+      },
+      "narration": {
+        "text": "Placeholder narration line one for establishing shot.",
+        "subtitle_en": "Before the sun cleared the ridge, the morning had already begun.",
+        "lead_in_s": 0.4
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.45 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.45 }
+      },
+      "transition_in": "fade"
+    },
+    {
+      "id": "s02",
+      "duration_s": 7.5,
+      "beat": "First glimpse of the protagonist",
+      "rationale": "Introduces the storyteller in medium framing so viewers anchor immediately on her face and shawl.",
+      "shot_size": "medium",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Centered medium portrait stepping into the sunlit courtyard holding a small woven basket",
+        "seed": 1002,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "wan",
+        "prompt": "She slowly turns toward the morning light, shawl edge lifting gently in a soft breeze, camera fixed",
+        "seed": 5002,
+        "frames": 49,
+        "steps": 20,
+        "trim_start_s": 0.25,
+        "trim_end_s": 0.25
+      },
+      "narration": {
+        "text": "Placeholder narration line two introducing the protagonist.",
+        "subtitle_en": "Every day started with the same quiet patience.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.40 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.40 }
+      }
+    },
+    {
+      "id": "s03",
+      "duration_s": 7.5,
+      "beat": "Hands at work",
+      "rationale": "Close insert on hands grounds the memory in tactile detail and avoids facial continuity strain.",
+      "shot_size": "insert",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Close-up of weathered hands gently rinsing green coffee beans in a shallow wooden bowl, golden side light",
+        "seed": 1003,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "kenburns",
+        "kenburns": { "from": [1.02, 0.5, 0.5], "to": [1.12, 0.48, 0.52] }
+      },
+      "narration": {
+        "text": "Placeholder narration line three focusing on tactile detail.",
+        "subtitle_en": "Her hands moved with a rhythm learned from her own mother.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    },
+    {
+      "id": "s04",
+      "duration_s": 8.0,
+      "beat": "Rising smoke and hearth",
+      "rationale": "Uses gentle rising smoke motion to create atmosphere and signal the heart of the memory.",
+      "shot_size": "medium_close_up",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Centered view of clay brazier and black clay jebena, thin curl of incense smoke catching golden sunbeams",
+        "seed": 1004,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "wan",
+        "prompt": "Thin white smoke curls lazily upward through sunbeams, gentle slow camera push-in",
+        "seed": 5004,
+        "frames": 49,
+        "steps": 20,
+        "trim_start_s": 0.25,
+        "trim_end_s": 0.25
+      },
+      "narration": {
+        "text": "Placeholder narration line four building atmosphere.",
+        "subtitle_en": "The scent of roasted beans filled the whole neighborhood.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    },
+    {
+      "id": "s05",
+      "duration_s": 8.0,
+      "beat": "The turning point",
+      "rationale": "Wide silhouette marks the challenge or turning point in the family story with visual contrast.",
+      "shot_size": "wide",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Long red-earth road curving into deep indigo evening clouds, lone figure walking steadily in silhouette",
+        "seed": 1005,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "kenburns",
+        "kenburns": { "from": [1.0, 0.5, 0.52], "to": [1.11, 0.52, 0.48] }
+      },
+      "narration": {
+        "text": "Placeholder narration line five introducing tension.",
+        "subtitle_en": "Even in the hardest years, she never walked away from a promise.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    },
+    {
+      "id": "s06",
+      "duration_s": 8.0,
+      "beat": "The family proverb",
+      "rationale": "Intimate close-up carries the emotional core where the key proverb or lesson is spoken.",
+      "shot_size": "close_up",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Warm close-up portrait illuminated by soft firelight, calm knowing eyes looking slightly off-camera",
+        "seed": 1006,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "wan",
+        "prompt": "Warm firelight flickers gently across her face, she blinks slowly with a soft smile, camera locked",
+        "seed": 5006,
+        "frames": 49,
+        "steps": 20,
+        "trim_start_s": 0.25,
+        "trim_end_s": 0.25
+      },
+      "narration": {
+        "text": "Placeholder narration line six delivering the emotional turn.",
+        "subtitle_en": "Slowly, she would say, the small cup fills the whole house.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.40 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.40 }
+      }
+    },
+    {
+      "id": "s07",
+      "duration_s": 7.5,
+      "beat": "Passing it forward",
+      "rationale": "Insert of the recurring motif object connects past generation to present.",
+      "shot_size": "insert",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Close-up of dark coffee pouring smoothly from black clay jebena into a tiny white porcelain cup",
+        "seed": 1007,
+        "refs": [],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "kenburns",
+        "kenburns": { "from": [1.08, 0.5, 0.45], "to": [1.0, 0.5, 0.52] }
+      },
+      "narration": {
+        "text": "Placeholder narration line seven bridging past and present.",
+        "subtitle_en": "Years later, across oceans, that same quiet lesson travels with us.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    },
+    {
+      "id": "s08",
+      "duration_s": 7.5,
+      "beat": "Warm evening gathering",
+      "rationale": "Medium wide shot returns to warmth and community to resolve the narrative tension.",
+      "shot_size": "medium",
+      "characters": ["lead"],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Warm courtyard table at dusk with glowing lantern light and silhouettes of family gathered around",
+        "seed": 1008,
+        "refs": ["lead"],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "wan",
+        "prompt": "Lantern light glows softly as dusk deepens, leaves sway gently overhead, slow pull-back",
+        "seed": 5008,
+        "frames": 49,
+        "steps": 20,
+        "trim_start_s": 0.25,
+        "trim_end_s": 0.25
+      },
+      "narration": {
+        "text": "Placeholder narration line eight resolving the emotional arc.",
+        "subtitle_en": "Whenever we gather, her voice still opens the room.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    },
+    {
+      "id": "s09",
+      "duration_s": 7.5,
+      "beat": "Final lingering image",
+      "rationale": "Mirrors the opening hills at dusk to give the film visual closure before the AI end card.",
+      "shot_size": "extreme_wide",
+      "characters": [],
+      "location": "highland_home",
+      "keyframe": {
+        "prompt": "Ethiopian highland hills under warm twilight sky, single golden window glowing on the hillside",
+        "seed": 1009,
+        "refs": [],
+        "selected": 0
+      },
+      "motion": {
+        "mode": "kenburns",
+        "kenburns": { "from": [1.08, 0.5, 0.5], "to": [1.0, 0.5, 0.48] }
+      },
+      "narration": {
+        "text": "Placeholder closing line leaving room for music to swell.",
+        "subtitle_en": "Some stories never fade; they wait for us to tell them again.",
+        "lead_in_s": 0.35
+      },
+      "framing": {
+        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
+        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+      }
+    }
+  ],
+  "music": {
+    "model": "ACE-Step/ACE-Step-1.5",
+    "caption": "Instrumental Ethiopian acoustic folk underscore, gentle krar harp and soft washint flute texture, warm nostalgic mood, sparse arrangement leaving midrange room for voice, no vocals",
+    "bpm": 74,
+    "key": "D minor",
+    "duration_s": 80,
+    "instrumental": true,
+    "candidate_seeds": [101, 202, 303],
+    "selected_seed": 101,
+    "selection_reason": "TBD after auditioning 3 candidates under narration",
+    "cues": [
+      { "id": "m1", "start_s": 0, "end_s": 22, "purpose": "Sparse opening texture establishing dawn calm", "gain_db": 0 },
+      { "id": "m2", "start_s": 22, "end_s": 54, "purpose": "Warm steady pulse under central memory", "gain_db": 0 },
+      { "id": "m3", "start_s": 54, "end_s": 72, "purpose": "Gentle emotional swell into twilight and end card", "gain_db": 1.5 }
+    ]
+  },
+  "mix": {
+    "narration_lufs": -16,
+    "music_premix_lufs": -24,
+    "duck": {
+      "threshold": 0.02,
+      "ratio": 6,
+      "attack_ms": 300,
+      "release_ms": 1500
+    },
+    "target_lufs": -14,
+    "true_peak_db": -1.0
+  },
+  "subtitles": {
+    "font": "Noto Sans",
+    "max_chars": 38,
+    "max_lines": 2,
+    "styles": {
+      "v916": { "size": 50, "margin_v": 440, "margin_lr": 90 },
+      "h169": { "size": 44, "margin_v": 64, "margin_lr": 120 }
+    }
+  },
+  "end_card": {
+    "duration_s": 3.0,
+    "lines": [
+      "Made with AI",
+      "The Heritage Short",
+      "Gemini TTS · FLUX.2 klein · Wan 2.2 · ACE-Step 1.5"
+    ]
+  },
+  "exports": [
+    { "id": "v916", "size": [1080, 1920] },
+    { "id": "h169", "size": [1920, 1080] }
+  ]
+}

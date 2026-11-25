@@ -1,0 +1,29 @@
+# Ethics, Consent, Licences & AI Disclosure
+
+> **Hard Release Gate:** No asset depicting or voicing a real person may be generated until their explicit, informed consent is recorded below and committed to git.
+
+## 1. Informed Consent Record
+
+| Consent ID | Person (Role / First Name Only) | Status (Living / Deceased -> Next of Kin) | Date & Time (EAT) | Medium (Stored Privately) | Scope Approved |
+| --- | --- | --- | --- | --- | --- |
+| `consent-01` | _TBD (or mark "Fictionalized depiction — no real likeness/voice")_ | _TBD_ | _TBD_ | _e.g., voice note archived privately_ | 1) Public storytelling, 2) Stylized AI depiction (no real photo uploaded), 3) Approved narration words, 4) Synthetic stock voice (**no voice cloning**), 5) Public social platform + school review, 6) Right to withdraw |
+
+*Privacy note:* Raw consent recordings/messages and contact details are kept out of this public repository (`.gitignore` excludes `consent_raw/` and `private/`) and can be shown to graders on request. No private family photographs, addresses, or PII are uploaded to free-tier AI endpoints.
+
+## 2. Model, Software & Asset Licences
+
+| Component | Model / Tool | Licence | Commercial / Distribution Notes |
+| --- | --- | --- | --- |
+| Script & Translation | Gemini 3.8 Flash / Flash-Lite (Google AI Studio) | Google Gemini API Additional Terms | Free tier may be used by Google to improve products; no private PII sent. |
+| Narration | Gemini 3.8 Flash TTS | Google Gemini API Additional Terms | Synthetic stock voice only (no voice cloning). |
+| Keyframes (Primary) | `@cf/black-forest-labs/flux-2-klein-4b` (Cloudflare Workers AI) | **Apache 2.0** | Explicitly chose 4B (Apache 2.0) over 9B (non-commercial). |
+| Keyframes (Fallback) | `@cf/black-forest-labs/flux-1-schnell` | **Apache 2.0** | Permissive open weights. |
+| Moving Shots | `Wan-AI/Wan2.2-TI2V-5B` | **Apache 2.0** | Permissive open weights. |
+| Original Score | `ACE-Step/ACE-Step-1.5` | **MIT** | Trained on licensed/royalty-free/synthetic data; outputs usable commercially. |
+| Assembly & Processing | FFmpeg 7.1, Pillow | LGPL/GPL, MIT-CMU | Deterministic local tooling. |
+| Bundled Fonts | Noto Sans, Noto Sans Ethiopic, DejaVu Sans | SIL OFL 1.1 / Bitstream Vera | Licence notice bundled in `assets/fonts/LICENSES.txt`. |
+
+## 3. AI Labelling & Provenance Plan
+1. **Visible End Card:** Both `9:16` and `16:9` MP4s end with a 3-second high-contrast end card stating `"Made with AI"` and crediting every model family used.
+2. **Platform Disclosure Toggle:** Public post is published with the platform's native altered/synthetic AI content label switched **ON** (screenshot archived for verification).
+3. **File Metadata & Watermarks:** Exported MP4s carry `-metadata comment=` listing the model stack. Gemini TTS outputs may carry SynthID; open-weight models (`FLUX.2 klein-4B`, `Wan 2.2`, `ACE-Step 1.5`) do not embed C2PA/SynthID by default, and local FFmpeg re-encoding does not strip metadata intentionally but may attenuate audio watermarks — documented honestly here.

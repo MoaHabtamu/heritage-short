@@ -1,0 +1,35 @@
+name: Pipeline CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Validate storyboard contract
+        run: |
+          if [ -f storyboard.json ]; then
+            uv run python -m pipeline.cli validate --storyboard storyboard.json
+          else
+            uv run python -m pipeline.cli validate --storyboard schema/storyboard.template.json
+          fi
+
+      - name: Run test suite
+        run: uv run pytest -q
+
+      - name: Secret scan
+        run: make check-secrets

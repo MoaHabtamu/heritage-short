@@ -1,0 +1,266 @@
+"""Main CLI entrypoint for the Heritage Short pipeline."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from pipeline.cache import (
+    DEFAULT_MANIFEST_PATH,
+    Manifest,
+    build_plan,
+    format_plan_table,
+    save_plan_artifact,
+)
+from pipeline.contract import ContractError, ROOT_DIR, validate_storyboard
+from pipeline.costs import generate_costs_md
+from pipeline.providers.gemini import generate_tts_wav, transcribe_audio
+from pipeline.runlog import DEFAULT_RUNS_PATH, RunLogger
+from pipeline.stages.assemble import run_assemble, run_radio_cut
+from pipeline.stages.keyframes import generate_character_sheets, run_keyframes
+from pipeline.stages.music import run_music
+from pipeline.stages.narration import run_narration
+from pipeline.stages.script import run_smoke_tests
+from pipeline.stages.shots import run_shots
+
+
+def _cer(ref: str, hyp: str) -> float:
+    """Compute Character Error Rate (Levenshtein distance / len(ref)) for ceiling TTS audit."""
+    a = "".join(ref.split())
+    b = "".join(hyp.split())
+    if not a:
+        return 0.0 if not b else 1.0
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        curr = [i] + [0] * len(b)
+        for j, cb in enumerate(b, start=1):
+            cost = 0 if ca == cb else 1
+            curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+        prev = curr
+    return round(prev[-1] / len(a), 4)
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv(ROOT_DIR / ".env")
+    parser = argparse.ArgumentParser(prog="heritage", description="Heritage Short reproducible film pipeline")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    # validate
+    p_val = sub.add_parser("validate", help="Validate storyboard.json against schema and semantic rules")
+    p_val.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_val.add_argument("--check-files", action="store_true")
+
+    # plan
+    p_plan = sub.add_parser("plan", help="Show cache HIT/MISS/FALLBACK table without running models")
+    p_plan.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_plan.add_argument("--gpu-executor", default="auto", choices=["auto", "kaggle", "manual", "kenburns"])
+
+    # smoke
+    p_smoke = sub.add_parser("smoke", help="Run 1 minimal call per configured provider and log to runs.jsonl")
+    p_smoke.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+
+    # character-sheet
+    p_cs = sub.add_parser("character-sheet", help="Generate candidate character reference sheets")
+    p_cs.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_cs.add_argument("--candidates", type=int, default=4)
+
+    # radio-cut
+    p_rad = sub.add_parser("radio-cut", help="Generate narration + placeholder music radio cut for User Test #1")
+    p_rad.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_rad.add_argument("--offline", action="store_true")
+
+    # film
+    p_film = sub.add_parser("film", help="Run the full pipeline end-to-end (with caching)")
+    p_film.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_film.add_argument("--gpu-executor", default="auto", choices=["auto", "kaggle", "manual", "kenburns"])
+    p_film.add_argument("--offline", action="store_true")
+    p_film.add_argument("--force", default="", help="Comma-separated stages to force-regenerate, or 'all'")
+
+    # stage
+    p_st = sub.add_parser("stage", help="Run a single pipeline stage")
+    p_st.add_argument("name", choices=["narration", "keyframes", "shots", "music", "assemble"])
+    p_st.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+    p_st.add_argument("--gpu-executor", default="auto", choices=["auto", "kaggle", "manual", "kenburns"])
+    p_st.add_argument("--only", default="", help="Comma-separated shot IDs (e.g. s03,s05)")
+    p_st.add_argument("--force", action="store_true")
+    p_st.add_argument("--offline", action="store_true")
+
+    # costs
+    p_cost = sub.add_parser("costs", help="Aggregate runs.jsonl into COSTS.md")
+    p_cost.add_argument("--runs", type=Path, default=DEFAULT_RUNS_PATH)
+    p_cost.add_argument("--out", type=Path, default=ROOT_DIR / "COSTS.md")
+
+    # ceiling-tts
+    p_ceil = sub.add_parser("ceiling-tts", help="Run Ethiopian multilingual TTS -> ASR round-trip audit")
+    p_ceil.add_argument("--lang", required=True, help="BCP 47 code (e.g. am-ET, om-ET, ti-ET)")
+    p_ceil.add_argument("--lang-name", required=True, help="Human name (e.g. Amharic, Afaan Oromo, Tigrinya)")
+    p_ceil.add_argument("--text", required=True, help="Test sentence in target language")
+    p_ceil.add_argument("--voice", default="Kore")
+
+    args = parser.parse_args(argv)
+    base_dir = ROOT_DIR
+
+    try:
+        if args.cmd == "validate":
+            sb = validate_storyboard(args.storyboard, check_files=args.check_files)
+            total_s = sum(float(s["duration_s"]) for s in sb["shots"]) + float(sb["end_card"]["duration_s"])
+            print(
+                f"OK: {args.storyboard} valid ({len(sb['shots'])} shots, "
+                f"{total_s:.1f}s total incl. {sb['end_card']['duration_s']}s end card)"
+            )
+            return 0
+
+        if args.cmd == "plan":
+            sb = validate_storyboard(args.storyboard)
+            manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
+            rows = build_plan(sb, manifest, gpu_executor=args.gpu_executor, base_dir=base_dir)
+            print(format_plan_table(rows))
+            return 0
+
+        if args.cmd == "smoke":
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            res = run_smoke_tests(logger, base_dir=base_dir)
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+            return 0
+
+        if args.cmd == "character-sheet":
+            sb = validate_storyboard(args.storyboard)
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            paths = generate_character_sheets(sb, logger, candidates=args.candidates, base_dir=base_dir)
+            print(f"Generated {len(paths)} candidate sheets in refs/:")
+            for p in paths:
+                print(f"  - {p}")
+            return 0
+
+        if args.cmd == "radio-cut":
+            sb = validate_storyboard(args.storyboard)
+            manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            run_narration(sb, manifest, logger, offline=args.offline, base_dir=base_dir)
+            report = run_radio_cut(sb, manifest, base_dir=base_dir)
+            print(json.dumps(report, indent=2))
+            return 0
+
+        if args.cmd == "film":
+            sb = validate_storyboard(args.storyboard)
+            manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            force_set = {x.strip() for x in args.force.split(",") if x.strip()}
+            force_all = "all" in force_set
+
+            rows = build_plan(sb, manifest, gpu_executor=args.gpu_executor, base_dir=base_dir)
+            print(format_plan_table(rows))
+            save_plan_artifact(rows, logger.run_id, base_dir=base_dir)
+
+            run_narration(
+                sb, manifest, logger, force=force_all or ("narration" in force_set), offline=args.offline, base_dir=base_dir
+            )
+            run_keyframes(
+                sb, manifest, logger, force=force_all or ("keyframes" in force_set), offline=args.offline, base_dir=base_dir
+            )
+            run_shots(
+                sb,
+                manifest,
+                logger,
+                gpu_executor=args.gpu_executor,
+                force=force_all or ("shots" in force_set),
+                offline=args.offline,
+                base_dir=base_dir,
+            )
+            music_wav = run_music(
+                sb,
+                manifest,
+                logger,
+                gpu_executor=args.gpu_executor,
+                force=force_all or ("music" in force_set),
+                offline=args.offline,
+                base_dir=base_dir,
+            )
+            report = run_assemble(sb, manifest, music_wav, run_id=logger.run_id, base_dir=base_dir)
+            print(f"\nRun ID: {logger.run_id}")
+            print(json.dumps(report["exports"], indent=2))
+            return 0
+
+        if args.cmd == "stage":
+            sb = validate_storyboard(args.storyboard)
+            manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            only = {x.strip() for x in args.only.split(",") if x.strip()} or None
+            if args.name == "narration":
+                res = run_narration(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline)
+                print(f"Narration ready ({len(res)} shots)")
+            elif args.name == "keyframes":
+                res = run_keyframes(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline)
+                print(f"Keyframes ready ({len(res)} shots)")
+            elif args.name == "shots":
+                res = run_shots(
+                    sb, manifest, logger, gpu_executor=args.gpu_executor, only_shots=only, force=args.force, offline=args.offline
+                )
+                print(f"Shots ready ({len(res)} shots)")
+            elif args.name == "music":
+                wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, force=args.force, offline=args.offline)
+                print(f"Music ready: {wav}")
+            elif args.name == "assemble":
+                wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, offline=True)
+                rep = run_assemble(sb, manifest, wav, run_id=logger.run_id)
+                print(json.dumps(rep["exports"], indent=2))
+            return 0
+
+        if args.cmd == "costs":
+            generate_costs_md(args.runs, args.out)
+            print(f"Wrote {args.out}")
+            return 0
+
+        if args.cmd == "ceiling-tts":
+            logger = RunLogger(DEFAULT_RUNS_PATH)
+            out_wav = base_dir / "outputs" / "ceiling" / f"tts_{args.lang}.wav"
+            tmeta = generate_tts_wav(args.text, out_wav, voice=args.voice, language=args.lang)
+            transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
+            cer = _cer(args.text, transcript)
+            logger.log(
+                stage="ceiling_tts",
+                shot_id=args.lang,
+                provider="google-ai-studio",
+                model=tmeta["model"],
+                executor="api",
+                params={"lang": args.lang, "voice": args.voice, "asr_model": ameta["model"]},
+                seed=None,
+                input_key=f"ceiling-{args.lang}",
+                attempt=1,
+                status="ok",
+                latency_ms=tmeta["latency_ms"] + ameta["latency_ms"],
+                units=tmeta["units"],
+                outputs=[{"path": str(out_wav)}],
+                extra={"cer": cer, "transcript": transcript},
+            )
+            print(
+                json.dumps(
+                    {
+                        "lang": args.lang,
+                        "wav": str(out_wav),
+                        "reference": args.text,
+                        "transcript": transcript,
+                        "cer": cer,
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return 0
+
+    except ContractError as exc:
+        print(f"CONTRACT ERROR:\n{exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

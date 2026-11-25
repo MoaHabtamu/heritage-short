@@ -1,0 +1,34 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+kaggle.json
+*.pem
+*.key
+
+# Private consent artifacts & raw user feedback (commit sanitized attestations only)
+private/
+consent_raw/
+feedback_raw/
+
+# Assignment brief (not part of the public repo)
+AI-Content Generation: The Heritage Short.txt
+
+# Python & build artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+.cache/
+.work/
+inbox/
+
+# Temporary media scratch files
+*.tmp.mp4
+*.tmp.wav
+*.tmp.png
+*.tmp.jpg
+outputs/tmp/

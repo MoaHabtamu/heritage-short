@@ -1,0 +1,244 @@
+"""Stage 3: Moving shots via dirty-set Kaggle Wan 2.2 batching + local Ken Burns fallback."""
+
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+from pipeline.cache import Manifest, key_for_shot_motion, selected_keyframe_path
+from pipeline.contract import ROOT_DIR, resolve_motion_params
+from pipeline.measure import probe_media
+from pipeline.providers.ffmpeg import render_kenburns_clip
+from pipeline.providers.kaggle import (
+    prepare_job_bundle,
+    push_and_poll_kaggle,
+    resolve_gpu_executor,
+)
+from pipeline.runlog import RunLogger
+
+
+def _render_local_kenburns_master(
+    sb: dict[str, Any],
+    shot: dict[str, Any],
+    keyframe_path: Path,
+    out_mp4: Path,
+    cache_key: str,
+    effective_engine: str,
+    manifest: Manifest,
+    logger: RunLogger,
+) -> Path:
+    t0 = time.perf_counter()
+    master_w, master_h = sb["style"]["master"]["size"]
+    kb = shot["motion"].get("kenburns") or {"from": [1.0, 0.5, 0.5], "to": [1.08, 0.5, 0.46]}
+    if shot["motion"]["mode"] == "still":
+        kb = {"from": [1.0, 0.5, 0.5], "to": [1.0, 0.5, 0.5]}
+
+    render_kenburns_clip(
+        keyframe_path,
+        out_mp4,
+        duration_s=float(shot["duration_s"]),
+        dst_w=master_w,
+        dst_h=master_h,
+        fps=int(sb["meta"]["fps"]),
+        focus_x=0.5,
+        focus_y=0.5,
+        kb_from=tuple(kb["from"]),
+        kb_to=tuple(kb["to"]),
+    )
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    info = probe_media(out_mp4)
+    manifest.record(
+        "shots",
+        shot["id"],
+        cache_key,
+        engine=effective_engine,
+        file_paths=[out_mp4],
+        run_id=logger.run_id,
+        extra={"duration_s": round(info["duration_s"], 3)},
+    )
+    logger.log(
+        stage="shots",
+        shot_id=shot["id"],
+        provider="local-ffmpeg",
+        model=effective_engine,
+        executor="local",
+        params={"duration_s": shot["duration_s"], "kenburns": kb, "size": [master_w, master_h]},
+        seed=None,
+        input_key=cache_key,
+        attempt=1,
+        status="fallback" if "fallback" in effective_engine else "ok",
+        latency_ms=latency_ms,
+        cost_usd=0.0,
+        list_usd=0.0,
+        outputs=[{"path": str(out_mp4)}],
+    )
+    return out_mp4
+
+
+def run_shots(
+    sb: dict[str, Any],
+    manifest: Manifest,
+    logger: RunLogger,
+    *,
+    gpu_executor: str = "auto",
+    only_shots: set[str] | None = None,
+    force: bool = False,
+    offline: bool = False,
+    base_dir: Path = ROOT_DIR,
+) -> dict[str, Path]:
+    """Generate missing moving clips; batch all dirty Wan shots into a single Kaggle push."""
+    executor = resolve_gpu_executor(gpu_executor)
+    shots_dir = base_dir / "outputs" / "shots"
+    shots_dir.mkdir(parents=True, exist_ok=True)
+
+    resolved: dict[str, Path] = {}
+    dirty_wan: list[dict[str, Any]] = []
+    dirty_local: list[tuple[dict[str, Any], Path, str, str]] = []
+
+    for shot in sb["shots"]:
+        sid = shot["id"]
+        if only_shots and sid not in only_shots:
+            continue
+        kf_path = selected_keyframe_path(manifest, shot, base_dir=base_dir)
+        if kf_path is None:
+            raise RuntimeError(f"Shot {sid}: missing keyframe in manifest. Run keyframes stage first.")
+
+        mode = shot["motion"]["mode"]
+        if mode == "wan" and executor in ("kaggle", "manual"):
+            effective_engine = "wan"
+        elif mode == "wan":
+            effective_engine = "kenburns_fallback"
+        else:
+            effective_engine = mode
+
+        ckey = key_for_shot_motion(sb, shot, kf_path, effective_engine=effective_engine)
+        if not force and manifest.is_hit("shots", sid, ckey):
+            entry = manifest.get("shots", sid)
+            assert entry is not None
+            resolved[sid] = base_dir / entry["files"][0]["path"]
+            continue
+
+        if offline and effective_engine == "wan":
+            raise RuntimeError(f"OFFLINE=1 cache miss for Wan shot {sid} (key={ckey})")
+
+        if effective_engine == "wan":
+            # Check if manual inbox already contains the generated clip
+            inbox_clip = base_dir / "inbox" / f"{sid}_{ckey}.mp4"
+            if inbox_clip.exists() and inbox_clip.stat().st_size > 0:
+                dst = shots_dir / f"{sid}_{ckey}.mp4"
+                shutil.copy2(inbox_clip, dst)
+                info = probe_media(dst)
+                manifest.record(
+                    "shots",
+                    sid,
+                    ckey,
+                    engine="wan",
+                    file_paths=[dst],
+                    run_id=logger.run_id,
+                    extra={"duration_s": round(info["duration_s"], 3), "source": "inbox"},
+                )
+                resolved[sid] = dst
+                continue
+
+            mparams = resolve_motion_params(sb, shot)
+            dirty_wan.append(
+                {
+                    "shot_id": sid,
+                    "cache_key": ckey,
+                    "keyframe_path": kf_path,
+                    "keyframe_name": f"{sid}_{kf_path.name}",
+                    "params": mparams,
+                }
+            )
+        else:
+            dirty_local.append((shot, kf_path, ckey, effective_engine))
+
+    # 1. Dispatch dirty Wan shots in ONE Kaggle batch (or prepare manual bundle)
+    if dirty_wan:
+        input_files: list[Path] = []
+        jobs_spec: list[dict[str, Any]] = []
+        staging = base_dir / "build" / "_wan_stage"
+        staging.mkdir(parents=True, exist_ok=True)
+        for item in dirty_wan:
+            staged_kf = staging / item["keyframe_name"]
+            shutil.copy2(item["keyframe_path"], staged_kf)
+            input_files.append(staged_kf)
+            jobs_spec.append(
+                {
+                    "shot_id": item["shot_id"],
+                    "cache_key": item["cache_key"],
+                    "keyframe_file": item["keyframe_name"],
+                    "output_file": f"{item['shot_id']}_{item['cache_key']}.mp4",
+                    **item["params"],
+                }
+            )
+
+        bundle_dir = prepare_job_bundle(
+            job_name="wan22_batch",
+            manifest_payload={"run_id": logger.run_id, "jobs": jobs_spec},
+            input_files=input_files,
+            worker_script=base_dir / "gpu" / "wan_worker.py",
+            base_dir=base_dir,
+        )
+
+        if executor == "manual":
+            raise RuntimeError(
+                f"Prepared manual Kaggle Wan bundle at {bundle_dir}. "
+                f"Run gpu/wan_worker.py on Kaggle 2x T4, copy generated *.mp4 and gpu_runs.jsonl "
+                f"into {base_dir / 'inbox'}, then rerun `make film GPU_EXECUTOR=manual` "
+                f"(or use `make film GPU_EXECUTOR=kenburns` for local fallback)."
+            )
+
+        kaggle_out = base_dir / "build" / "kaggle_wan22_out"
+        try:
+            push_and_poll_kaggle(bundle_dir, kaggle_out)
+            for item in dirty_wan:
+                sid = item["shot_id"]
+                ckey = item["cache_key"]
+                produced = kaggle_out / f"{sid}_{ckey}.mp4"
+                if produced.exists() and produced.stat().st_size > 0:
+                    dst = shots_dir / produced.name
+                    shutil.copy2(produced, dst)
+                    info = probe_media(dst)
+                    manifest.record(
+                        "shots",
+                        sid,
+                        ckey,
+                        engine="wan",
+                        file_paths=[dst],
+                        run_id=logger.run_id,
+                        extra={"duration_s": round(info["duration_s"], 3), "source": "kaggle"},
+                    )
+                    resolved[sid] = dst
+                else:
+                    # Per-shot fallback if Wan failed/NaN on Kaggle
+                    shot_obj = next(s for s in sb["shots"] if s["id"] == sid)
+                    fb_key = key_for_shot_motion(sb, shot_obj, item["keyframe_path"], effective_engine="kenburns_fallback")
+                    dirty_local.append((shot_obj, item["keyframe_path"], fb_key, "kenburns_fallback"))
+        except Exception as exc:
+            logger.log(
+                stage="shots",
+                shot_id=",".join(i["shot_id"] for i in dirty_wan),
+                provider="kaggle",
+                model=sb["defaults"]["motion"]["model"],
+                executor="kaggle",
+                params={"batch_size": len(dirty_wan)},
+                seed=None,
+                input_key="wan-batch",
+                attempt=1,
+                status="error",
+                latency_ms=0,
+                error=str(exc),
+            )
+            raise
+
+    # 2. Render local Ken Burns / still shots
+    for shot, kf_path, ckey, eff_engine in dirty_local:
+        out_mp4 = shots_dir / f"{shot['id']}_{ckey}.mp4"
+        resolved[shot["id"]] = _render_local_kenburns_master(
+            sb, shot, kf_path, out_mp4, ckey, eff_engine, manifest, logger
+        )
+
+    return resolved
