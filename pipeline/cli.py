@@ -17,7 +17,7 @@ from pipeline.cache import (
     save_plan_artifact,
 )
 from pipeline.contract import ContractError, ROOT_DIR, validate_storyboard
-from pipeline.costs import generate_costs_md
+from pipeline.costs import estimate_list_usd, generate_costs_md
 from pipeline.providers.gemini import generate_tts_wav, transcribe_audio
 from pipeline.runlog import DEFAULT_RUNS_PATH, RunLogger
 from pipeline.stages.assemble import run_assemble, run_radio_cut
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ceil.add_argument("--lang", required=True, help="BCP 47 code (e.g. am-ET, om-ET, ti-ET)")
     p_ceil.add_argument("--lang-name", required=True, help="Human name (e.g. Amharic, Afaan Oromo, Tigrinya)")
     p_ceil.add_argument("--text", required=True, help="Test sentence in target language")
-    p_ceil.add_argument("--voice", default="Kore")
+    p_ceil.add_argument("--voice", default="Charon")
 
     args = parser.parse_args(argv)
     base_dir = ROOT_DIR
@@ -123,9 +123,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd == "smoke":
             logger = RunLogger(DEFAULT_RUNS_PATH)
-            res = run_smoke_tests(logger, base_dir=base_dir)
+            sb_opt = validate_storyboard(args.storyboard) if args.storyboard.exists() else None
+            res = run_smoke_tests(logger, base_dir=base_dir, sb=sb_opt)
             print(json.dumps(res, indent=2, ensure_ascii=False))
-            return 0
+            any_err = any(isinstance(v, dict) and v.get("status") in ("error", "invalid_image") for v in res.values())
+            return 1 if any_err else 0
 
         if args.cmd == "character-sheet":
             sb = validate_storyboard(args.storyboard)
@@ -149,8 +151,8 @@ def main(argv: list[str] | None = None) -> int:
             sb = validate_storyboard(args.storyboard)
             manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
             logger = RunLogger(DEFAULT_RUNS_PATH)
-            force_set = {x.strip() for x in args.force.split(",") if x.strip()}
-            force_all = "all" in force_set
+            force_set = {x.strip().lower() for x in args.force.split(",") if x.strip()}
+            force_all = bool(force_set & {"all", "1", "true"})
 
             rows = build_plan(sb, manifest, gpu_executor=args.gpu_executor, base_dir=base_dir)
             print(format_plan_table(rows))
@@ -205,7 +207,8 @@ def main(argv: list[str] | None = None) -> int:
                 wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, force=args.force, offline=args.offline)
                 print(f"Music ready: {wav}")
             elif args.name == "assemble":
-                wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, offline=True)
+                # Reuse existing cached score if present; never overwrite ACE-Step with drone
+                wav = run_music(sb, manifest, logger, gpu_executor="kenburns", offline=True)
                 rep = run_assemble(sb, manifest, wav, run_id=logger.run_id)
                 print(json.dumps(rep["exports"], indent=2))
             return 0
@@ -218,39 +221,57 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ceiling-tts":
             logger = RunLogger(DEFAULT_RUNS_PATH)
             out_wav = base_dir / "outputs" / "ceiling" / f"tts_{args.lang}.wav"
-            tmeta = generate_tts_wav(args.text, out_wav, voice=args.voice, language=args.lang)
-            transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
-            cer = _cer(args.text, transcript)
-            logger.log(
-                stage="ceiling_tts",
-                shot_id=args.lang,
-                provider="google-ai-studio",
-                model=tmeta["model"],
-                executor="api",
-                params={"lang": args.lang, "voice": args.voice, "asr_model": ameta["model"]},
-                seed=None,
-                input_key=f"ceiling-{args.lang}",
-                attempt=1,
-                status="ok",
-                latency_ms=tmeta["latency_ms"] + ameta["latency_ms"],
-                units=tmeta["units"],
-                outputs=[{"path": str(out_wav)}],
-                extra={"cer": cer, "transcript": transcript},
-            )
-            print(
-                json.dumps(
-                    {
-                        "lang": args.lang,
-                        "wav": str(out_wav),
-                        "reference": args.text,
-                        "transcript": transcript,
-                        "cer": cer,
-                    },
-                    indent=2,
-                    ensure_ascii=False,
+            try:
+                tmeta = generate_tts_wav(args.text, out_wav, voice=args.voice, language=args.lang)
+                transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
+                cer = _cer(args.text, transcript)
+                logger.log(
+                    stage="ceiling_tts",
+                    shot_id=args.lang,
+                    provider="google-ai-studio",
+                    model=tmeta["model"],
+                    executor="api",
+                    params={"lang": args.lang, "voice": args.voice, "asr_model": ameta["model"]},
+                    seed=None,
+                    input_key=f"ceiling-{args.lang}",
+                    attempt=1,
+                    status="ok",
+                    latency_ms=tmeta["latency_ms"] + ameta["latency_ms"],
+                    units=tmeta["units"],
+                    list_usd=estimate_list_usd("google-ai-studio", tmeta["model"], tmeta["units"]),
+                    outputs=[{"path": str(out_wav)}],
+                    extra={"cer": cer, "transcript": transcript},
                 )
-            )
-            return 0
+                print(
+                    json.dumps(
+                        {
+                            "lang": args.lang,
+                            "wav": str(out_wav),
+                            "reference": args.text,
+                            "transcript": transcript,
+                            "cer": cer,
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+                return 0
+            except Exception as exc:
+                logger.log(
+                    stage="ceiling_tts",
+                    shot_id=args.lang,
+                    provider="google-ai-studio",
+                    model="gemini-tts",
+                    executor="api",
+                    params={"lang": args.lang, "voice": args.voice},
+                    seed=None,
+                    input_key=f"ceiling-{args.lang}",
+                    attempt=1,
+                    status="error",
+                    latency_ms=0,
+                    error=str(exc),
+                )
+                raise
 
     except ContractError as exc:
         print(f"CONTRACT ERROR:\n{exc}", file=sys.stderr)

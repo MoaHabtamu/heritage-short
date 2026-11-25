@@ -1,4 +1,4 @@
-"""Stage 1: Narration synthesis via Gemini TTS with quota-safe batching and per-shot caching."""
+"""Stage 1: Narration synthesis via Gemini TTS with per-shot caching, pronounce map, and optional batching."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.cache import Manifest, key_for_narration
-from pipeline.contract import ROOT_DIR, resolve_narration_params
+from pipeline.contract import ROOT_DIR, apply_pronounce, resolve_narration_params
 from pipeline.costs import estimate_list_usd
 from pipeline.measure import detect_silences, probe_media
 from pipeline.providers.gemini import generate_tts_wav
@@ -17,6 +17,11 @@ from pipeline.runlog import RunLogger, new_call_id
 def _slice_wav(src: Path, dst: Path, start_s: float, end_s: float) -> Path:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dur = max(0.2, end_s - start_s)
+    # Trim excess leading/trailing silence after midpoint split so shot timing is not inflated
+    af = (
+        "silenceremove=start_periods=1:start_duration=0.05:start_threshold=-42dB,"
+        "areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-42dB,areverse"
+    )
     subprocess.run(
         [
             "ffmpeg",
@@ -30,6 +35,8 @@ def _slice_wav(src: Path, dst: Path, start_s: float, end_s: float) -> Path:
             f"{start_s:.3f}",
             "-t",
             f"{dur:.3f}",
+            "-af",
+            af,
             "-ar",
             "48000",
             "-ac",
@@ -43,6 +50,10 @@ def _slice_wav(src: Path, dst: Path, start_s: float, end_s: float) -> Path:
     return dst
 
 
+def _spoken_text(params: dict[str, Any]) -> str:
+    return apply_pronounce(params["text"], params.get("pronounce"))
+
+
 def _try_batched_tts(
     sb: dict[str, Any],
     dirty_shots: list[tuple[dict[str, Any], str]],
@@ -50,7 +61,7 @@ def _try_batched_tts(
     logger: RunLogger,
     out_dir: Path,
 ) -> bool:
-    """Synthesize >=3 lines in a single TTS call separated by pauses, then split with silencedetect."""
+    """Synthesize multiple lines in a single TTS call separated by pauses, then split with silencedetect."""
     first_params = resolve_narration_params(sb, dirty_shots[0][0])
     # Only batch when all dirty shots share voice + style
     for shot, _ in dirty_shots[1:]:
@@ -58,27 +69,48 @@ def _try_batched_tts(
         if p["voice"] != first_params["voice"] or p["style"] != first_params["style"]:
             return False
 
-    joined = "\n\n[pause 1.8 seconds]\n\n".join(
-        resolve_narration_params(sb, shot)["text"] for shot, _ in dirty_shots
+    joined = "\n\n...\n\n".join(
+        _spoken_text(resolve_narration_params(sb, shot)) for shot, _ in dirty_shots
     )
     prompt_text = (
-        "Read each paragraph below in order, leaving a clear, silent 2-second pause "
-        "between paragraphs. Do NOT say the word 'pause' or any numbers.\n\n"
+        f"Speak in {first_params['language']} with a {first_params['style']} tone. "
+        "Read each paragraph below verbatim in order, leaving a clear silent 2-second pause "
+        "between paragraphs. Do not speak any extra words.\n\n"
         + joined
     )
     batch_wav = out_dir / "_batch_tmp.wav"
     cid = new_call_id()
-    meta = generate_tts_wav(
-        prompt_text,
-        batch_wav,
-        voice=first_params["voice"],
-        style=first_params["style"],
-        language=first_params["language"],
-        model=first_params["model"],
-    )
+    try:
+        meta = generate_tts_wav(
+            prompt_text,
+            batch_wav,
+            voice=first_params["voice"],
+            style=first_params["style"],
+            language=first_params["language"],
+            model=first_params["model"],
+            raw_prompt=True,
+        )
+    except Exception as exc:
+        logger.log(
+            stage="narration",
+            shot_id="batch",
+            provider="google-ai-studio",
+            model=first_params["model"],
+            executor="api",
+            params={"mode": "batched", "shots": [s["id"] for s, _ in dirty_shots], "voice": first_params["voice"]},
+            seed=None,
+            input_key="batch",
+            attempt=1,
+            status="batch_error_fallback",
+            latency_ms=0,
+            error=str(exc),
+            call_id=cid,
+        )
+        batch_wav.unlink(missing_ok=True)
+        return False
+
     silences = detect_silences(batch_wav, noise_db=-34.0, min_duration_s=0.95)
     total_dur = probe_media(batch_wav)["duration_s"]
-    # Filter out leading/trailing silences
     internal = [(s, e) for s, e in silences if s > 0.25 and e < total_dur - 0.25]
 
     expected_gaps = len(dirty_shots) - 1
@@ -103,7 +135,6 @@ def _try_batched_tts(
         batch_wav.unlink(missing_ok=True)
         return False
 
-    # Compute exact speech segments around detected silence midpoints
     boundaries = [0.0] + [(s + e) / 2.0 for s, e in internal] + [total_dur]
     out_records = []
     for idx, (shot, cache_key) in enumerate(dirty_shots):
@@ -153,7 +184,7 @@ def run_narration(
     offline: bool = False,
     base_dir: Path = ROOT_DIR,
 ) -> dict[str, Path]:
-    """Generate missing narration WAVs (48 kHz mono), respecting cache and quota-safe batching."""
+    """Generate missing narration WAVs (48 kHz mono), respecting cache, pronounce map, and optional batching."""
     out_dir = base_dir / "outputs" / "narration"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -165,9 +196,11 @@ def run_narration(
         if only_shots and sid not in only_shots:
             continue
         if not shot["narration"]["text"].strip():
+            # Ensure cleared narration does not leave stale audio behind in manifest
+            manifest.remove("narration", sid)
             continue
         ckey = key_for_narration(sb, shot)
-        if not force and manifest.is_hit("narration", sid, ckey):
+        if not force and manifest.is_hit("narration", sid, ckey, verify_hash=offline):
             entry = manifest.get("narration", sid)
             assert entry is not None
             resolved[sid] = base_dir / entry["files"][0]["path"]
@@ -179,7 +212,7 @@ def run_narration(
     if not dirty:
         return resolved
 
-    batch_threshold = int(sb["defaults"]["narration"].get("batch_threshold", 3))
+    batch_threshold = int(sb["defaults"]["narration"].get("batch_threshold", 20))
     if len(dirty) >= batch_threshold:
         if _try_batched_tts(sb, dirty, manifest, logger, out_dir):
             for shot, _ in dirty:
@@ -189,19 +222,41 @@ def run_narration(
                 resolved[sid] = base_dir / entry["files"][0]["path"]
             return resolved
 
-    # Per-line generation (single retakes, live demo, or batch split fallback)
+    # Per-line generation (cleanest timing, zero batch-prompt leakage, exact single-shot retakes)
     for shot, ckey in dirty:
         sid = shot["id"]
         params = resolve_narration_params(sb, shot)
+        spoken = _spoken_text(params)
         wav_path = out_dir / f"{sid}_{ckey}.wav"
+        attempts_seen = [1]
+
+        def _on_retry(attempt: int, exc: Exception, sleep_s: float, _sid=sid, _ckey=ckey, _params=params) -> None:
+            attempts_seen[0] = attempt + 1
+            logger.log(
+                stage="narration",
+                shot_id=_sid,
+                provider="google-ai-studio",
+                model=_params["model"],
+                executor="api",
+                params={"voice": _params["voice"], "language": _params["language"], "retry_sleep_s": round(sleep_s, 1)},
+                seed=None,
+                input_key=_ckey,
+                attempt=attempt,
+                status="retry",
+                latency_ms=0,
+                error=str(exc),
+            )
+
         try:
             meta = generate_tts_wav(
-                params["text"],
+                spoken,
                 wav_path,
                 voice=params["voice"],
                 style=params["style"],
                 language=params["language"],
+                language_name=params["language_name"],
                 model=params["model"],
+                on_retry=_on_retry,
             )
             dur = probe_media(wav_path)["duration_s"]
             manifest.record(
@@ -211,7 +266,7 @@ def run_narration(
                 engine=meta["model"],
                 file_paths=[wav_path],
                 run_id=logger.run_id,
-                extra={"duration_s": round(dur, 3)},
+                extra={"duration_s": round(dur, 3), "spoken_text": spoken},
             )
             logger.log(
                 stage="narration",
@@ -222,7 +277,7 @@ def run_narration(
                 params={"voice": params["voice"], "language": params["language"], "style": params["style"]},
                 seed=None,
                 input_key=ckey,
-                attempt=1,
+                attempt=attempts_seen[0],
                 status="ok",
                 latency_ms=meta["latency_ms"],
                 units=meta["units"],
@@ -240,7 +295,7 @@ def run_narration(
                 params={"voice": params["voice"], "language": params["language"]},
                 seed=None,
                 input_key=ckey,
-                attempt=1,
+                attempt=attempts_seen[0],
                 status="error",
                 latency_ms=0,
                 error=str(exc),

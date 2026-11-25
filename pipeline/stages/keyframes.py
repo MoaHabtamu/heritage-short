@@ -28,12 +28,11 @@ def generate_character_sheets(
     model = sb["defaults"]["keyframe"]["model"]
 
     for ch in sb["characters"]:
+        if not ch.get("ref_sheet_prompt"):
+            continue
         cid = ch["id"]
         base_seed = int(ch.get("ref_seed", 4200))
-        prompt = (
-            ch.get("ref_sheet_prompt")
-            or f"Character portrait reference of {ch['description']}, neutral warm parchment background, front and three-quarter view, clear lighting"
-        )
+        prompt = ch["ref_sheet_prompt"]
         full_prompt = f"{prompt} | Style: {sb['style']['block']}"
         for idx in range(candidates):
             seed = base_seed + idx
@@ -96,6 +95,22 @@ def _generate_with_fallback_ladder(
 
     last_exc: Exception | None = None
     for idx, (model_id, refs, mode_label) in enumerate(ladder, start=1):
+        def _on_retry(attempt: int, exc: Exception, sleep_s: float, _m=model_id, _ml=mode_label, _nr=len(refs)) -> None:
+            logger.log(
+                stage="keyframes",
+                shot_id=shot_id,
+                provider="cloudflare",
+                model=_m,
+                executor="api",
+                params={"width": width, "height": height, "steps": steps, "n_refs": _nr, "mode": _ml, "retry_sleep_s": round(sleep_s, 1)},
+                seed=seed,
+                input_key=cache_key,
+                attempt=attempt,
+                status="retry",
+                latency_ms=0,
+                error=str(exc),
+            )
+
         try:
             meta = generate_image(
                 prompt,
@@ -107,10 +122,12 @@ def _generate_with_fallback_ladder(
                 seed=seed,
                 ref_images=refs,
                 negative_prompt=negative_prompt,
+                on_retry=_on_retry,
             )
             ok, stats = check_image_valid(out_path)
             if not ok:
                 raise RuntimeError(f"Generated image failed validity check: {stats}")
+            logged_seed = seed if "flux-2-klein" in model_id else None
             logger.log(
                 stage="keyframes",
                 shot_id=shot_id,
@@ -118,7 +135,7 @@ def _generate_with_fallback_ladder(
                 model=model_id,
                 executor="api",
                 params={"width": width, "height": height, "steps": steps, "n_refs": len(refs), "mode": mode_label},
-                seed=seed,
+                seed=logged_seed,
                 input_key=cache_key,
                 attempt=idx,
                 status="ok",
@@ -131,6 +148,7 @@ def _generate_with_fallback_ladder(
             return f"{model_id}:{mode_label}", meta
         except Exception as exc:
             last_exc = exc
+            logged_seed = seed if "flux-2-klein" in model_id else None
             logger.log(
                 stage="keyframes",
                 shot_id=shot_id,
@@ -138,7 +156,7 @@ def _generate_with_fallback_ladder(
                 model=model_id,
                 executor="api",
                 params={"width": width, "height": height, "steps": steps, "n_refs": len(refs), "mode": mode_label},
-                seed=seed,
+                seed=logged_seed,
                 input_key=cache_key,
                 attempt=idx,
                 status="error",
@@ -172,7 +190,7 @@ def run_keyframes(
         if only_shots and sid not in only_shots:
             continue
         ckey = key_for_keyframe(sb, shot, base_dir=base_dir)
-        if not force and manifest.is_hit("keyframes", sid, ckey):
+        if not force and manifest.is_hit("keyframes", sid, ckey, verify_hash=offline):
             entry = manifest.get("keyframes", sid)
             assert entry is not None
             sel = min(int(shot["keyframe"]["selected"]), len(entry["files"]) - 1)

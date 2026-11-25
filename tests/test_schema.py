@@ -66,3 +66,16 @@ def test_rejects_invalid_wan_frame_count(tmp_path: Path) -> None:
     bad["shots"][1]["motion"]["frames"] = 50  # not 4k+1
     with pytest.raises(ContractError, match="JSON Schema"):
         validate_storyboard(_write_sb(tmp_path, bad))
+
+
+def test_rejects_odd_or_duplicate_exports(tmp_path: Path) -> None:
+    sb = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    bad = copy.deepcopy(sb)
+    bad["exports"][0]["size"] = [1081, 1920]
+    with pytest.raises(ContractError, match="even dimensions"):
+        validate_storyboard(_write_sb(tmp_path, bad))
+
+    dup = copy.deepcopy(sb)
+    dup["exports"].append({"id": "v916", "size": [1080, 1920]})
+    with pytest.raises(ContractError, match="Duplicate export id"):
+        validate_storyboard(_write_sb(tmp_path, dup))

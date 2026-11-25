@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -168,8 +169,10 @@ def render_video_segment(
     focus_y: float = 0.5,
     trim_start_s: float = 0.0,
     trim_end_s: float = 0.0,
+    is_wan: bool = False,
+    transition_in: str = "cut",
 ) -> Path:
-    """Trim, crop-to-aspect, upscale cleanly, and fit a Wan clip to exact shot duration."""
+    """Trim, crop-to-aspect, upscale cleanly, and fit a clip to exact shot duration."""
     info = probe_media(src_mp4)
     src_w = info["width"] or 640
     src_h = info["height"] or 640
@@ -177,12 +180,25 @@ def render_video_segment(
     usable = max(0.5, src_dur - trim_start_s - trim_end_s)
 
     crop_scale = _crop_filter_for_aspect(src_w, src_h, dst_w, dst_h, focus_x, focus_y)
-    # If clip is slightly shorter than shot duration, hold final frame cleanly (tpad)
-    pad_s = max(0.0, duration_s - usable)
-    tpad = f",tpad=stop_mode=clone:stop_duration={pad_s:.3f}" if pad_s > 0.02 else ""
+
+    # For Wan clips shorter than the shot slot, apply gentle nostalgic slowdown (up to 1.65x)
+    # and normalize frame rate BEFORE tpad so exact target frame counts are guaranteed with zero drift.
+    slow_factor = 1.0
+    if is_wan and usable < duration_s:
+        slow_factor = min(1.65, duration_s / usable)
+    effective_dur = usable * slow_factor
+
+    target_frames = max(1, int(round(duration_s * fps)))
+    pad_s = max(0.0, duration_s - effective_dur)
+    # Add 0.5s safety margin to tpad and clamp via exact `-frames:v` so rounding never drops tail frames
+    tpad = f",tpad=stop_mode=clone:stop_duration={pad_s + 0.5:.3f}" if (pad_s > 0.01 or is_wan) else ""
+    pts_expr = f"setpts=(PTS-STARTPTS)*{slow_factor:.4f}" if slow_factor > 1.01 else "setpts=PTS-STARTPTS"
+    fps_filter = f"framerate=fps={fps}" if (is_wan and slow_factor > 1.01) else f"fps={fps}"
+    fade_in = ",fade=t=in:st=0:d=0.5" if transition_in == "fade" else ""
+
     vf = (
-        f"trim=start={trim_start_s:.3f}:duration={usable:.3f},setpts=PTS-STARTPTS,"
-        f"{crop_scale},unsharp=3:3:0.35:3:3:0.0{tpad},fps={fps},setsar=1,format=yuv420p"
+        f"trim=start={trim_start_s:.3f}:duration={usable:.3f},{pts_expr},"
+        f"{crop_scale},unsharp=3:3:0.35:3:3:0.0,{fps_filter}{tpad}{fade_in},setsar=1,format=yuv420p"
     )
     return _atomic_ffmpeg_output(
         out_mp4,
@@ -191,8 +207,10 @@ def render_video_segment(
             str(src_mp4),
             "-vf",
             vf,
-            "-t",
-            f"{duration_s:.3f}",
+            "-frames:v",
+            str(target_frames),
+            "-r",
+            str(fps),
             "-c:v",
             "libx264",
             "-preset",
@@ -292,14 +310,10 @@ def render_end_card_video(
 
 
 def _ass_timestamp(sec: float) -> str:
-    sec = max(0.0, sec)
-    h = int(sec // 3600)
-    m = int((sec % 3600) // 60)
-    s = int(sec % 60)
-    cs = int(round((sec - int(sec)) * 100))
-    if cs >= 100:
-        cs = 0
-        s += 1
+    total_cs = int(round(max(0.0, sec) * 100))
+    total_s, cs = divmod(total_cs, 100)
+    total_m, s = divmod(total_s, 60)
+    h, m = divmod(total_m, 60)
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
@@ -349,11 +363,17 @@ def build_ass_subtitles(
             continue
         span_start = float(item["speech_start_s"])
         span_dur = max(0.8, float(item["speech_dur_s"]))
+        span_end = span_start + span_dur
         total_chars = sum(len(c) for c in chunks) or 1
         cursor = span_start
-        for chunk in chunks:
+        for cidx, chunk in enumerate(chunks):
             share = span_dur * (len(chunk) / total_chars)
-            end = cursor + max(0.6, share)
+            if cidx == len(chunks) - 1:
+                end = span_end
+            else:
+                remaining_chunks = len(chunks) - cidx - 1
+                max_end = max(cursor + 0.35, span_end - remaining_chunks * 0.4)
+                end = min(max_end, cursor + max(0.6, share))
             escaped = chunk.replace("\n", "\\N")
             events.append(
                 f"Dialogue: 0,{_ass_timestamp(cursor)},{_ass_timestamp(end)},Default,,0,0,0,,{escaped}"
@@ -458,20 +478,26 @@ def mix_and_master_audio(
         ]
     )
 
-    # 3. Two-pass EBU R128 loudness normalization
+    # 3. Two-pass EBU R128 loudness normalization (guard against silent/-inf pass-1 measurement)
     target_i = float(mix_cfg["target_lufs"])
     target_tp = float(mix_cfg["true_peak_db"])
     stats = measure_loudness(pre_master, target_i=target_i, target_tp=target_tp, target_lra=11.0)
-    ln_filter = (
-        f"loudnorm=I={target_i}:TP={target_tp}:LRA=11:"
-        f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
-        f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
-        f"offset={stats['target_offset']}:linear=true"
-    )
-    _atomic_ffmpeg_output(
-        out_master_wav,
-        lambda tmp: ["-i", str(pre_master), "-af", ln_filter, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(tmp)],
-    )
+    if math.isfinite(stats["input_i"]) and stats["input_i"] > -70.0:
+        ln_filter = (
+            f"loudnorm=I={target_i}:TP={target_tp}:LRA=11:"
+            f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
+            f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
+            f"offset={stats['target_offset']}:linear=true"
+        )
+        _atomic_ffmpeg_output(
+            out_master_wav,
+            lambda tmp: ["-i", str(pre_master), "-af", ln_filter, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(tmp)],
+        )
+    else:
+        _atomic_ffmpeg_output(
+            out_master_wav,
+            lambda tmp: ["-i", str(pre_master), "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(tmp)],
+        )
     final_stats = measure_loudness(out_master_wav, target_i=target_i, target_tp=target_tp, target_lra=11.0)
 
     narr_bed.unlink(missing_ok=True)

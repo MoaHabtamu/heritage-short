@@ -10,6 +10,7 @@ dependencies = [
     "pillow>=11.0.0",
     "python-dotenv>=1.0.1",
     "kaggle>=1.7.0",
+    "six>=1.16.0",
 ]
 
 [project.optional-dependencies]

@@ -1,12 +1,19 @@
-"""Kaggle 2x T4 batch worker for Wan 2.2 TI2V-5B (fp16 DiT + fp32 tiled VAE + NaN guard).
+"""Kaggle T4 batch worker for Wan 2.2 TI2V-5B (fp16 DiT + fp32 tiled VAE + NaN guard).
 
-Designed to run inside a Kaggle GPU notebook/script kernel where `job_manifest.json`
-and `inputs/` sit alongside this script. Caches model weights in `/kaggle/tmp` so
-`/kaggle/working` stays small and holds only finished MP4 clips and `gpu_runs.jsonl`.
+Supports three input transport modes automatically:
+1. Embedded gzip+base64 payload injected by `pipeline.providers.kaggle.prepare_job_bundle`
+2. Local `./job_manifest.json` + `./inputs/` (manual run in working dir)
+3. Mounted Kaggle dataset `/kaggle/input/**/job_manifest.json`
+
+Caches Hugging Face weights in `/kaggle/tmp` so `/kaggle/working` stays small and holds
+only finished MP4 clips and `gpu_runs.jsonl`. Runs sequentially on 1 GPU to stay safely
+under Kaggle's ~29 GB host RAM limit.
 """
 
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 import os
 import subprocess
@@ -17,7 +24,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-# Keep Hugging Face cache off /kaggle/working (20 GB output cap)
+# Populated automatically by pipeline/providers/kaggle.py during `prepare_job_bundle`
+EMBEDDED_BUNDLE_B64 = ""
+
+# Set GPU device & HF cache BEFORE importing torch
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
 os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
@@ -25,10 +36,21 @@ CLOUD_T4_USD_PER_HOUR = 0.35
 
 
 def _ensure_deps() -> None:
+    """Check package versions via importlib.metadata BEFORE importing so upgrades take effect."""
+    import importlib.metadata as meta
+
+    need_install = False
     try:
-        import diffusers  # noqa: F401
-        import imageio  # noqa: F401
-    except ImportError:
+        ver = meta.version("diffusers")
+        parts = [int(p) for p in ver.split(".")[:2] if p.isdigit()]
+        if len(parts) < 2 or (parts[0], parts[1]) < (0, 35):
+            need_install = True
+        for pkg in ("ftfy", "imageio", "imageio-ffmpeg", "sentencepiece"):
+            meta.version(pkg)
+    except Exception:
+        need_install = True
+
+    if need_install:
         subprocess.run(
             [
                 sys.executable,
@@ -36,7 +58,8 @@ def _ensure_deps() -> None:
                 "pip",
                 "install",
                 "-q",
-                "diffusers>=0.34.0",
+                "-U",
+                "diffusers>=0.35.0",
                 "transformers>=4.49.0",
                 "accelerate>=1.3.0",
                 "ftfy",
@@ -47,25 +70,77 @@ def _ensure_deps() -> None:
         )
 
 
-def _frames_valid(frames: list[Any]) -> tuple[bool, float, float]:
-    import numpy as np
+def _locate_or_unpack_bundle(work_dir: Path) -> tuple[dict[str, Any], Path]:
+    """Return (manifest_dict, inputs_dir) from embedded payload, cwd, or /kaggle/input."""
+    if EMBEDDED_BUNDLE_B64:
+        # Unpack into /kaggle/tmp when available so input JPEGs don't bloat /kaggle/working outputs
+        tmp_base = Path("/kaggle/tmp") if Path("/kaggle/tmp").exists() else work_dir
+        bundle_root = tmp_base / "_bundle"
+        inputs_dir = bundle_root / "inputs"
+        inputs_dir.mkdir(parents=True, exist_ok=True)
+        raw = gzip.decompress(base64.b64decode(EMBEDDED_BUNDLE_B64))
+        obj = json.loads(raw.decode("utf-8"))
+        for fname, b64_data in obj.get("inputs", {}).items():
+            (inputs_dir / fname).write_bytes(base64.b64decode(b64_data))
+        return obj["manifest"], inputs_dir
 
-    arr = np.stack([np.asarray(f, dtype=np.float32) for f in frames])
-    if np.isnan(arr).any() or np.isinf(arr).any():
-        return False, 0.0, 0.0
-    mean_v = float(arr.mean())
-    std_v = float(arr.std())
+    local_manifest = work_dir / "job_manifest.json"
+    if local_manifest.exists():
+        return json.loads(local_manifest.read_text(encoding="utf-8")), work_dir / "inputs"
+
+    kaggle_input = Path("/kaggle/input")
+    if kaggle_input.exists():
+        for mpath in sorted(kaggle_input.rglob("job_manifest.json")):
+            return json.loads(mpath.read_text(encoding="utf-8")), mpath.parent / "inputs"
+
+    raise FileNotFoundError(
+        f"Expected embedded bundle, {local_manifest}, or /kaggle/input/**/job_manifest.json"
+    )
+
+
+def _frames_valid(frames: list[Any]) -> tuple[bool, float, float]:
+    """Check generated frames for NaN/Inf/black-frame collapse (handles both float [0,1] and uint8 [0,255])."""
+    try:
+        import numpy as np
+
+        raw_arr = np.stack([np.asarray(f) for f in frames])
+        is_float = np.issubdtype(raw_arr.dtype, np.floating)
+        arr = raw_arr.astype(np.float32, copy=False)
+        if np.isnan(arr).any() or np.isinf(arr).any():
+            return False, 0.0, 0.0
+        # diffusers defaults to float frames in [0.0, 1.0]; scale only float arrays to 8-bit range
+        if is_float and float(arr.max()) <= 1.05:
+            arr = arr * 255.0
+        mean_v = float(arr.mean())
+        std_v = float(arr.std())
+    except ImportError:
+        import math
+
+        raw_vals = [x for f in frames for row in f for px in row for x in px]
+        is_float = any(isinstance(v, float) for v in raw_vals)
+        vals = [float(v) for v in raw_vals]
+        if any(math.isnan(v) or math.isinf(v) for v in vals):
+            return False, 0.0, 0.0
+        if is_float and vals and max(vals) <= 1.05:
+            vals = [v * 255.0 for v in vals]
+        mean_v = sum(vals) / max(len(vals), 1)
+        std_v = math.sqrt(sum((v - mean_v) ** 2 for v in vals) / max(len(vals), 1))
     return (std_v > 2.5 and 3.0 < mean_v < 252.0), mean_v, std_v
 
 
-def _run_subset(jobs: list[dict[str, Any]], gpu_idx: int, work_dir: Path, run_id: str, log_path: Path) -> None:
+def _run_jobs(
+    jobs: list[dict[str, Any]],
+    inputs_dir: Path,
+    work_dir: Path,
+    run_id: str,
+    log_path: Path,
+) -> int:
     import torch
     from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
     from diffusers.utils import export_to_video, load_image
 
-    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_idx)
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
     model_id = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
 
     # T4 (sm_75) lacks native bf16: keep VAE in fp32 and DiT in fp16 with CPU offload
     vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
@@ -74,9 +149,12 @@ def _run_subset(jobs: list[dict[str, Any]], gpu_idx: int, work_dir: Path, run_id
     pipe.vae.enable_slicing()
     pipe.enable_model_cpu_offload()
 
+    succeeded = 0
     for job in jobs:
         sid = job["shot_id"]
-        kf_path = work_dir / "inputs" / job["keyframe_file"]
+        kf_path = inputs_dir / job["keyframe_file"]
+        if not kf_path.exists():
+            raise FileNotFoundError(f"Missing keyframe input for {sid}: {kf_path}")
         out_path = work_dir / job["output_file"]
         width, height = int(job["size"][0]), int(job["size"][1])
         num_frames = int(job["frames"])
@@ -111,6 +189,8 @@ def _run_subset(jobs: list[dict[str, Any]], gpu_idx: int, work_dir: Path, run_id
                 if not ok:
                     raise RuntimeError(f"fp16 NaN/black-frame guard triggered (mean={mean_v:.2f}, std={std_v:.2f})")
                 export_to_video(frames, str(out_path), fps=fps)
+                if not out_path.exists() or out_path.stat().st_size == 0:
+                    raise RuntimeError(f"export_to_video produced missing/empty file: {out_path}")
             except Exception as exc:
                 status = "error"
                 err = str(exc)
@@ -128,7 +208,7 @@ def _run_subset(jobs: list[dict[str, Any]], gpu_idx: int, work_dir: Path, run_id
                 "provider": "kaggle",
                 "model": model_id,
                 "executor": "kaggle",
-                "gpu": f"T4:{gpu_idx}",
+                "gpu": gpu_name,
                 "params": {"size": [width, height], "frames": num_frames, "steps": steps, "prompt": job["prompt"]},
                 "seed": seed,
                 "input_key": job["cache_key"],
@@ -148,39 +228,25 @@ def _run_subset(jobs: list[dict[str, Any]], gpu_idx: int, work_dir: Path, run_id
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
             if status == "ok":
+                succeeded += 1
                 break
+
+    return succeeded
 
 
 def main() -> None:
     _ensure_deps()
     work_dir = Path.cwd()
-    manifest_path = work_dir / "job_manifest.json"
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"Expected {manifest_path} in Kaggle working directory")
-    spec = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spec, inputs_dir = _locate_or_unpack_bundle(work_dir)
     jobs: list[dict[str, Any]] = spec["jobs"]
     run_id = spec.get("run_id", "kaggle-manual")
     log_path = work_dir / "gpu_runs.jsonl"
 
-    import torch
-
-    n_gpus = torch.cuda.device_count()
-    print(f"[wan_worker] Starting {len(jobs)} jobs across {n_gpus} GPU(s)...")
-    if n_gpus >= 2 and len(jobs) >= 2:
-        # Split even/odd shots across 2x T4 workers sequentially or in processes
-        # Keep sequential default if low host RAM (<24 GB), else parallel
-        import multiprocessing as mp
-
-        ctx = mp.get_context("spawn")
-        p0 = ctx.Process(target=_run_subset, args=(jobs[0::2], 0, work_dir, run_id, log_path))
-        p1 = ctx.Process(target=_run_subset, args=(jobs[1::2], 1, work_dir, run_id, log_path))
-        p0.start()
-        p1.start()
-        p0.join()
-        p1.join()
-    else:
-        _run_subset(jobs, 0, work_dir, run_id, log_path)
-    print("[wan_worker] Done.")
+    print(f"[wan_worker] Starting {len(jobs)} job(s) sequentially on T4:0...")
+    succeeded = _run_jobs(jobs, inputs_dir, work_dir, run_id, log_path)
+    print(f"[wan_worker] Done ({succeeded}/{len(jobs)} succeeded).")
+    if jobs and succeeded == 0:
+        raise RuntimeError("wan_worker produced 0 valid clips; inspect gpu_runs.jsonl for errors.")
 
 
 if __name__ == "__main__":

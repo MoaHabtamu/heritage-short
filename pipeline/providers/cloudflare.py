@@ -7,7 +7,7 @@ import io
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 from PIL import Image
@@ -26,8 +26,8 @@ def _credentials() -> tuple[str, str]:
     return acc, tok
 
 
-def _prepare_ref_bytes(ref_path: Path, max_dim: int = 512) -> bytes:
-    """Downscale reference image to <= 512x512 JPEG for FLUX.2 klein multipart conditioning."""
+def _prepare_ref_bytes(ref_path: Path, max_dim: int = 504) -> bytes:
+    """Downscale reference image to < 512x512 JPEG for FLUX.2 klein multipart conditioning."""
     with Image.open(ref_path) as img:
         rgb = img.convert("RGB")
         rgb.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
@@ -70,6 +70,7 @@ def generate_image(
     seed: int | None = None,
     ref_images: list[Path] | None = None,
     negative_prompt: str = "",
+    on_retry: Callable[[int, Exception, float], None] | None = None,
 ) -> dict[str, Any]:
     """Call Cloudflare Workers AI to generate one keyframe and save verified JPEG."""
     account_id, token = _credentials()
@@ -82,31 +83,28 @@ def generate_image(
         try:
             with httpx.Client(timeout=120.0) as client:
                 if "flux-2-klein" in model:
-                    # FLUX.2 klein accepts multipart/form-data
+                    # FLUX.2 klein accepts multipart/form-data (fixed 4-step inference; refs < 512x512)
                     form: dict[str, tuple[None, str] | tuple[str, bytes, str]] = {
                         "prompt": (None, prompt),
                         "width": (None, str(width)),
                         "height": (None, str(height)),
-                        "steps": (None, str(min(max(steps, 1), 8))),
                     }
                     if seed is not None:
                         form["seed"] = (None, str(seed))
                     for idx, rp in enumerate(refs):
                         form[f"input_image_{idx}"] = (
                             f"ref_{idx}.jpg",
-                            _prepare_ref_bytes(rp, max_dim=512),
+                            _prepare_ref_bytes(rp, max_dim=504),
                             "image/jpeg",
                         )
                     resp = client.post(url, headers=headers, files=form)
                 else:
+                    # FLUX.1 schnell Workers AI schema accepts `prompt` and `steps` (1..8);
+                    # do NOT inject negative_prompt as "Avoid: text..." because FLUX renders mentioned words.
                     body: dict[str, Any] = {
                         "prompt": prompt,
-                        "num_steps": min(max(steps, 1), 8),
+                        "steps": min(max(steps, 1), 8),
                     }
-                    if seed is not None:
-                        body["seed"] = seed
-                    if negative_prompt:
-                        body["prompt"] = f"{prompt}. Avoid: {negative_prompt}"
                     resp = client.post(url, headers=headers, json=body)
         except httpx.TimeoutException as exc:
             raise TransientError(f"Cloudflare timeout: {exc}") from exc
@@ -115,16 +113,14 @@ def generate_image(
 
         latency_ms = int((time.perf_counter() - t0) * 1000)
 
-        if resp.status_code in (401, 403):
-            raise PermanentError(f"Cloudflare auth error {resp.status_code}: {resp.text[:200]}")
-        if resp.status_code == 400:
-            raise PermanentError(f"Cloudflare bad request 400: {resp.text[:300]}")
         if resp.status_code == 429:
             ra = resp.headers.get("Retry-After")
             raise TransientError(
                 f"Cloudflare rate limit 429: {resp.text[:200]}",
                 retry_after_s=float(ra) if (ra and ra.isdigit()) else None,
             )
+        if 400 <= resp.status_code < 500:
+            raise PermanentError(f"Cloudflare client error {resp.status_code}: {resp.text[:300]}")
         if resp.status_code >= 500:
             raise TransientError(f"Cloudflare server error {resp.status_code}: {resp.text[:200]}")
 
@@ -142,4 +138,4 @@ def generate_image(
             },
         }
 
-    return call_with_retry(_attempt, max_attempts=3)
+    return call_with_retry(_attempt, max_attempts=3, on_retry=on_retry)

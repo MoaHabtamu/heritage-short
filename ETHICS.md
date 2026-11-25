@@ -6,7 +6,9 @@
 
 | Consent ID | Person (Role / First Name Only) | Status (Living / Deceased -> Next of Kin) | Date & Time (EAT) | Medium (Stored Privately) | Scope Approved |
 | --- | --- | --- | --- | --- | --- |
-| `consent-01` | _TBD (or mark "Fictionalized depiction — no real likeness/voice")_ | _TBD_ | _TBD_ | _e.g., voice note archived privately_ | 1) Public storytelling, 2) Stylized AI depiction (no real photo uploaded), 3) Approved narration words, 4) Synthetic stock voice (**no voice cloning**), 5) Public social platform + school review, 6) Right to withdraw |
+| `consent-01` | Father (Dad) | Living | 2026-11-26 00:17 EAT | Direct family conversation (confirmed verbally; private record) | 1) Public storytelling, 2) Stylized painterly AI depiction (no real photo uploaded), 3) Approved narration words, 4) Synthetic stock voice (**no voice cloning**), 5) Public social platform + school review, 6) Right to withdraw |
+| `consent-02` | Narrator (Author / Self) | Living (Self) | 2026-11-26 00:17 EAT | Written self-consent by author | 1) Public storytelling, 2) Stylized painterly AI depiction as child/adult (no real photo uploaded), 3) Own narration script, 4) Synthetic stock voice (**no voice cloning**), 5) Public social platform + school review |
+| `consent-03` | Mother, Two Older Sisters, Older Brother (Group scenes `s03`, `s06`) | Living | 2026-11-26 00:17 EAT | Direct family conversation (confirmed verbally; all eager to see final film; private record) | 1) Public storytelling of shared family memory, 2) Non-photorealistic stylized group depictions (no real photos or names included), 3) Public social platform + school review, 4) Right to withdraw |
 
 *Privacy note:* Raw consent recordings/messages and contact details are kept out of this public repository (`.gitignore` excludes `consent_raw/` and `private/`) and can be shown to graders on request. No private family photographs, addresses, or PII are uploaded to free-tier AI endpoints.
 

@@ -4,25 +4,55 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import time
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from pipeline.providers.ffmpeg import resample_wav_48k
 from pipeline.retry import PermanentError, TransientError, call_with_retry
 
 
+def _parse_retry_delay_s(msg: str) -> float | None:
+    m = re.search(r"(?:retryDelay['\"]?\s*[:=]\s*['\"]?|retry\s+in\s+)([0-9]+(?:\.[0-9]+)?)s", msg, re.IGNORECASE)
+    if m:
+        try:
+            return float(m.group(1))
+        except ValueError:
+            return None
+    return None
+
+
 def _classify_gemini_error(exc: Exception) -> Exception:
     msg = str(exc)
     lower = msg.lower()
-    if any(k in lower for k in ("api key", "permission_denied", "401", "403", "invalid_argument", "400", "safety")):
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    retry_after = _parse_retry_delay_s(msg)
+
+    if code in (400, 401, 403, 404):
         return PermanentError(msg)
-    if "quota" in lower and ("per day" in lower or "rpd" in lower or "daily" in lower):
+    if any(
+        k in lower
+        for k in (
+            "api key",
+            "permission_denied",
+            "invalid_argument",
+            "not_found",
+            "is not found",
+            "safety",
+        )
+    ) or re.search(r"\b(?:http|status|code|error)\D*(?:400|401|403|404)\b", lower):
+        return PermanentError(msg)
+    if "quota" in lower and any(
+        k in lower for k in ("per day", "per_day", "perday", "rpd", "daily")
+    ):
         return PermanentError(f"Daily quota exhausted: {msg}")
-    if any(k in lower for k in ("429", "resource_exhausted", "500", "502", "503", "504", "timeout", "temporarily")):
-        return TransientError(msg)
-    return TransientError(msg)
+    if code in (429, 500, 502, 503, 504) or any(
+        k in lower for k in ("429", "resource_exhausted", "500", "502", "503", "504", "timeout", "temporarily", "unavailable")
+    ):
+        return TransientError(msg, retry_after_s=retry_after)
+    return TransientError(msg, retry_after_s=retry_after)
 
 
 def _client():
@@ -76,32 +106,75 @@ def generate_tts_wav(
     text: str,
     out_wav: Path,
     *,
-    voice: str = "Kore",
+    voice: str = "Charon",
     style: str = "warm, unhurried, clear storytelling",
     language: str = "am-ET",
+    language_name: str | None = None,
     model: str | None = None,
+    raw_prompt: bool = False,
+    on_retry: Callable[[int, Exception, float], None] | None = None,
 ) -> dict[str, Any]:
-    """Generate speech via Gemini TTS and write a 48 kHz mono WAV."""
+    """Generate speech via Gemini TTS and write a 48 kHz mono WAV.
+
+    Passes ONLY the spoken text in Part.text and sets delivery direction via
+    Part.speech_metadata.style (Gemini 3.8 TTS contract) so instructions are never
+    read aloud. Falls back cleanly if an older TTS model rejects speech_metadata
+    or language_code with INVALID_ARGUMENT.
+    """
     model_id = model or os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
     client = _client()
     from google.genai import types
 
-    prompt = f"Speak in {language} with a {style} tone. Read ONLY the following text verbatim:\n\n{text}"
-    config = types.GenerateContentConfig(
-        response_modalities=["AUDIO"],
-        speech_config=types.SpeechConfig(
-            voice_config=types.VoiceConfig(
+    def _build_request(use_speech_meta: bool, use_lang_code: bool) -> tuple[Any, Any]:
+        speech_kwargs: dict[str, Any] = {
+            "voice_config": types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
             )
-        ),
-    )
+        }
+        if use_lang_code and language:
+            speech_kwargs["language_code"] = language
+
+        if raw_prompt:
+            contents: Any = text
+            sys_inst = None
+        elif use_speech_meta and hasattr(types, "SpeechMetadata"):
+            part = types.Part(
+                text=text,
+                speech_metadata=types.SpeechMetadata(style=style) if style else None,
+            )
+            contents = types.Content(role="user", parts=[part])
+            sys_inst = None
+        else:
+            lang_label = language_name or language
+            contents = text
+            sys_inst = f"Speak in {lang_label} with a {style} tone. Read ONLY the user text verbatim."
+
+        cfg_kwargs: dict[str, Any] = {
+            "response_modalities": ["AUDIO"],
+            "speech_config": types.SpeechConfig(**speech_kwargs),
+        }
+        if sys_inst:
+            cfg_kwargs["system_instruction"] = sys_inst
+        return contents, types.GenerateContentConfig(**cfg_kwargs)
 
     def _attempt(_n: int) -> dict[str, Any]:
         t0 = time.perf_counter()
+        contents, config = _build_request(use_speech_meta=True, use_lang_code=True)
         try:
-            resp = client.models.generate_content(model=model_id, contents=prompt, config=config)
+            resp = client.models.generate_content(model=model_id, contents=contents, config=config)
         except Exception as exc:
-            raise _classify_gemini_error(exc) from exc
+            classified = _classify_gemini_error(exc)
+            # If model rejects speech_metadata or language_code (400 INVALID_ARGUMENT), retry once cleanly without them
+            if isinstance(classified, PermanentError) and (
+                "invalid_argument" in str(exc).lower() or getattr(exc, "code", None) == 400
+            ):
+                try:
+                    fb_contents, fb_config = _build_request(use_speech_meta=False, use_lang_code=False)
+                    resp = client.models.generate_content(model=model_id, contents=fb_contents, config=fb_config)
+                except Exception as exc2:
+                    raise _classify_gemini_error(exc2) from exc2
+            else:
+                raise classified from exc
         latency_ms = int((time.perf_counter() - t0) * 1000)
 
         audio_bytes: bytes | None = None
@@ -138,14 +211,19 @@ def generate_tts_wav(
         resample_wav_48k(raw_tmp, out_wav)
         raw_tmp.unlink(missing_ok=True)
 
+        usage = getattr(resp, "usage_metadata", None)
         return {
             "model": model_id,
             "latency_ms": latency_ms,
             "mime_type": mime_type,
-            "units": {"chars": len(text)},
+            "units": {
+                "chars": len(text),
+                "input_tokens": getattr(usage, "prompt_token_count", 0) if usage else 0,
+                "output_tokens": getattr(usage, "candidates_token_count", 0) if usage else 0,
+            },
         }
 
-    return call_with_retry(_attempt, max_attempts=3)
+    return call_with_retry(_attempt, max_attempts=3, on_retry=on_retry)
 
 
 def transcribe_audio(
@@ -155,7 +233,12 @@ def transcribe_audio(
     model: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Transcribe an audio file using Gemini Flash for the multilingual ceiling audit."""
-    model_id = model or os.environ.get("GEMINI_LITE_MODEL", "gemini-3.8-flash-lite")
+    model_id = (
+        model
+        or os.environ.get("GEMINI_LITE_MODEL")
+        or os.environ.get("GEMINI_TEXT_MODEL")
+        or "gemini-3.8-flash"
+    )
     client = _client()
     from google.genai import types
 

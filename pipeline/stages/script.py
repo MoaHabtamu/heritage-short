@@ -66,11 +66,19 @@ def draft_storyboard_from_notes(
     return out_path
 
 
-def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, Any]:
+def run_smoke_tests(
+    logger: RunLogger,
+    base_dir: Path = ROOT_DIR,
+    sb: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Run one minimal verified call per configured provider and log latencies to runs.jsonl."""
     smoke_dir = base_dir / "outputs" / "tmp" / "smoke"
     smoke_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, Any] = {}
+
+    tts_voice = sb["defaults"]["narration"]["voice"] if sb else "Charon"
+    tts_model = sb["defaults"]["narration"]["model"] if sb else os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
+    tts_lang = sb["meta"]["language"] if sb else "am-ET"
 
     # 1. Gemini Flash text
     if os.environ.get("GEMINI_API_KEY"):
@@ -112,7 +120,7 @@ def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, A
         # 2. Gemini TTS (1 short clip — conserve RPD!)
         wav_path = smoke_dir / "tts_smoke.wav"
         try:
-            tmeta = generate_tts_wav("ሰላም።", wav_path, voice="Kore", language="am-ET")
+            tmeta = generate_tts_wav("ሰላም።", wav_path, voice=tts_voice, language=tts_lang, model=tts_model)
             info = probe_media(wav_path)
             logger.log(
                 stage="smoke",
@@ -120,7 +128,7 @@ def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, A
                 provider="google-ai-studio",
                 model=tmeta["model"],
                 executor="api",
-                params={"voice": "Kore", "language": "am-ET"},
+                params={"voice": tts_voice, "language": tts_lang},
                 seed=None,
                 input_key="smoke-gemini-tts",
                 attempt=1,
@@ -131,6 +139,7 @@ def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, A
             )
             results["gemini_tts"] = {
                 "status": "ok",
+                "model": tmeta["model"],
                 "latency_ms": tmeta["latency_ms"],
                 "duration_s": round(info["duration_s"], 2),
             }
@@ -139,9 +148,9 @@ def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, A
                 stage="smoke",
                 shot_id="gemini_tts",
                 provider="google-ai-studio",
-                model=os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
+                model=tts_model,
                 executor="api",
-                params={"voice": "Kore", "language": "am-ET"},
+                params={"voice": tts_voice, "language": tts_lang},
                 seed=None,
                 input_key="smoke-gemini-tts",
                 attempt=1,
@@ -149,7 +158,7 @@ def run_smoke_tests(logger: RunLogger, base_dir: Path = ROOT_DIR) -> dict[str, A
                 latency_ms=0,
                 error=str(exc),
             )
-            results["gemini_tts"] = {"status": "error", "error": str(exc)}
+            results["gemini_tts"] = {"status": "error", "model": tts_model, "error": str(exc)}
     else:
         results["gemini_text"] = {"status": "skipped", "reason": "GEMINI_API_KEY not set"}
         results["gemini_tts"] = {"status": "skipped", "reason": "GEMINI_API_KEY not set"}

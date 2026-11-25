@@ -26,7 +26,8 @@ def call_with_retry(
     *,
     max_attempts: int = 3,
     base_delay_s: float = 2.0,
-    max_delay_s: float = 30.0,
+    max_delay_s: float = 65.0,
+    on_retry: Callable[[int, Exception, float], None] | None = None,
 ) -> T:
     """Invoke `fn(attempt)` up to `max_attempts` on TransientError; fail fast on PermanentError."""
     last_exc: Exception | None = None
@@ -43,7 +44,9 @@ def call_with_retry(
                 delay = min(max(exc.retry_after_s, 0.5), max_delay_s)
             else:
                 delay = min(base_delay_s * (2 ** (attempt - 1)), max_delay_s)
-            jitter = random.uniform(0.0, delay * 0.25)
-            time.sleep(delay + jitter)
+            sleep_s = delay + random.uniform(0.0, delay * 0.25)
+            if on_retry is not None:
+                on_retry(attempt, exc, sleep_s)
+            time.sleep(sleep_s)
     assert last_exc is not None
     raise last_exc

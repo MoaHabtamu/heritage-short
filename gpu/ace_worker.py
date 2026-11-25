@@ -1,15 +1,29 @@
-"""Kaggle T4 batch worker for ACE-Step 1.5 instrumental score candidates."""
+"""Kaggle T4 batch worker for ACE-Step 1.5 instrumental score candidates.
+
+Supports embedded gzip+base64 payload (from `kaggle kernels push`), local `job_manifest.json`,
+or `/kaggle/input/**/job_manifest.json`. Validates generated WAV files before marking ok and
+exits non-zero if all seeds fail.
+"""
 
 from __future__ import annotations
 
+import base64
+import gzip
+import inspect
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 import uuid
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
+# Populated automatically by pipeline/providers/kaggle.py during `prepare_job_bundle`
+EMBEDDED_BUNDLE_B64 = ""
 
 os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
@@ -24,13 +38,204 @@ def _ensure_acestep() -> Path:
             ["git", "clone", "--depth", "1", "https://github.com/ACE-Step/ACE-Step-1.5.git", str(repo_dir)],
             check=True,
         )
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-e", str(repo_dir)], check=True)
+        # Install with --no-deps so Kaggle's preinstalled CUDA PyTorch is NOT clobbered
+        # by ACE-Step's custom uv/PyTorch wheel indexes or local nano-vllm source.
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(repo_dir)],
+            check=True,
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "loguru",
+                "einops",
+                "soundfile",
+                "scipy",
+                "vector-quantize-pytorch",
+                "toml",
+                "pydantic",
+                "transformers>=4.49.0",
+                "diffusers>=0.34.0",
+                "accelerate>=1.3.0",
+            ],
+            check=True,
+        )
+    # Editable .pth files are not loaded mid-process: prepend repo_dir to sys.path explicitly
+    if str(repo_dir) not in sys.path:
+        sys.path.insert(0, str(repo_dir))
     return repo_dir
+
+
+def _locate_manifest(work_dir: Path) -> dict[str, Any]:
+    if EMBEDDED_BUNDLE_B64:
+        raw = gzip.decompress(base64.b64decode(EMBEDDED_BUNDLE_B64))
+        return json.loads(raw.decode("utf-8"))["manifest"]
+
+    local_manifest = work_dir / "job_manifest.json"
+    if local_manifest.exists():
+        return json.loads(local_manifest.read_text(encoding="utf-8"))
+
+    kaggle_input = Path("/kaggle/input")
+    if kaggle_input.exists():
+        for mpath in sorted(kaggle_input.rglob("job_manifest.json")):
+            return json.loads(mpath.read_text(encoding="utf-8"))
+
+    raise FileNotFoundError(
+        f"Expected embedded bundle, {local_manifest}, or /kaggle/input/**/job_manifest.json"
+    )
+
+
+def _extract_audio_path(result: Any) -> Path | None:
+    """Locate an audio file path returned by ACE-Step's inference wrapper or handler."""
+    if isinstance(result, (str, Path)) and Path(result).exists():
+        return Path(result)
+    if isinstance(result, dict):
+        for k in ("audio_path", "save_path", "path", "output_path"):
+            val = result.get(k)
+            if isinstance(val, (str, Path)) and Path(val).exists():
+                return Path(val)
+        audios = result.get("audios") or result.get("audio_paths") or []
+        if isinstance(audios, list) and audios:
+            first = audios[0]
+            if isinstance(first, dict) and first.get("path") and Path(first["path"]).exists():
+                return Path(first["path"])
+            if isinstance(first, (str, Path)) and Path(first).exists():
+                return Path(first)
+    if hasattr(result, "audios") and getattr(result, "audios"):
+        first = result.audios[0]
+        if isinstance(first, dict) and first.get("path") and Path(first["path"]).exists():
+            return Path(first["path"])
+        if hasattr(first, "path") and Path(first.path).exists():
+            return Path(first.path)
+    return None
+
+
+def _is_valid_wav(path: Path) -> bool:
+    if not path.exists() or path.stat().st_size < 1024:
+        return False
+    try:
+        with wave.open(str(path), "rb") as wf:
+            return wf.getnframes() > 0 and wf.getframerate() > 0
+    except Exception:
+        return False
+
+
+def _generate_one_seed(
+    handler: Any,
+    *,
+    caption: str,
+    lyrics: str,
+    bpm: int,
+    musical_key: str,
+    duration_s: float,
+    seed: int,
+    tmp_dir: Path,
+    out_wav: Path,
+) -> None:
+    """Call ACE-Step 1.5 using its official inference wrapper when available, else inspect handler."""
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    # Preferred upstream API: acestep.inference.generate_music(dit_handler, llm_handler, params, config, save_dir=...)
+    try:
+        from acestep.inference import GenerationConfig, GenerationParams, generate_music  # type: ignore
+
+        params_kwargs: dict[str, Any] = {
+            "caption": caption,
+            "lyrics": lyrics,
+            "bpm": bpm,
+            "keyscale": musical_key,
+            "duration": duration_s,
+            "inference_steps": 8,
+            "seed": seed,
+            "instrumental": lyrics == "[Instrumental]",
+            # Explicitly disable LLM chain-of-thought paths since llm_handler=None
+            "thinking": False,
+            "use_cot_metas": False,
+            "use_cot_caption": False,
+            "use_cot_language": False,
+        }
+        p_sig = inspect.signature(GenerationParams)
+        filtered_p = {k: v for k, v in params_kwargs.items() if k in p_sig.parameters}
+        params = GenerationParams(**filtered_p)
+
+        cfg_kwargs: dict[str, Any] = {
+            "batch_size": 1,
+            "seeds": [seed],
+            "use_random_seed": False,
+            "audio_format": "wav",
+        }
+        c_sig = inspect.signature(GenerationConfig)
+        filtered_c = {k: v for k, v in cfg_kwargs.items() if k in c_sig.parameters}
+        config = GenerationConfig(**filtered_c)
+
+        result = generate_music(handler, None, params, config, save_dir=str(tmp_dir))
+        produced = _extract_audio_path(result)
+    except ImportError:
+        # Fallback: inspect AceStepHandler.generate_music signature directly
+        sig = inspect.signature(handler.generate_music)
+        candidate_kwargs: dict[str, Any] = {
+            "captions": caption,
+            "caption": caption,
+            "lyrics": lyrics,
+            "bpm": bpm,
+            "key_scale": musical_key,
+            "keyscale": musical_key,
+            "audio_duration": duration_s,
+            "duration": duration_s,
+            "seed": seed,
+            "seeds": [seed],
+            "use_random_seed": False,
+            "inference_steps": 8,
+            "batch_size": 1,
+            "save_dir": str(tmp_dir),
+            "save_path": str(out_wav),
+        }
+        filtered = {k: v for k, v in candidate_kwargs.items() if k in sig.parameters}
+        result = handler.generate_music(**filtered)
+        produced = _extract_audio_path(result)
+
+    if produced is None:
+        # Scan tmp_dir for any freshly written wav/flac/mp3
+        found = sorted(tmp_dir.glob("*.wav")) or sorted(tmp_dir.glob("*.flac")) or sorted(tmp_dir.glob("*.mp3"))
+        if found:
+            produced = found[-1]
+
+    if produced is None or not produced.exists():
+        raise RuntimeError(f"ACE-Step did not produce an audio file for seed {seed}")
+
+    # Always transcode to deterministic 48 kHz stereo 16-bit PCM WAV (handles 32-bit float WAV/FLAC/MP3)
+    tmp_pcm = out_wav.with_suffix(".pcm.wav")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(produced),
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(tmp_pcm),
+        ],
+        check=True,
+    )
+    os.replace(tmp_pcm, out_wav)
+
+    if not _is_valid_wav(out_wav):
+        raise RuntimeError(f"ACE-Step output WAV failed strict PCM validation: {out_wav}")
 
 
 def main() -> None:
     work_dir = Path.cwd()
-    spec = json.loads((work_dir / "job_manifest.json").read_text(encoding="utf-8"))
+    spec = _locate_manifest(work_dir)
     run_id = spec.get("run_id", "kaggle-manual")
     cache_key = spec["cache_key"]
     caption = spec["caption"]
@@ -38,36 +243,45 @@ def main() -> None:
     musical_key = spec["key"]
     duration_s = float(spec["duration_s"])
     seeds = [int(s) for s in spec["candidate_seeds"]]
+    lyrics = "[Instrumental]" if spec.get("instrumental", True) else ""
     log_path = work_dir / "gpu_runs.jsonl"
 
-    _ensure_acestep()
+    repo_dir = _ensure_acestep()
+    import torch
     from acestep.handler import AceStepHandler  # type: ignore
 
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     handler = AceStepHandler()
-    handler.initialize_service(
-        project_root="/kaggle/tmp/ACE-Step-1.5",
+    init_res = handler.initialize_service(
+        project_root=str(repo_dir),
         config_path="acestep-v15-turbo",
-        device="cuda",
+        device="cuda" if torch.cuda.is_available() else "cpu",
     )
+    if isinstance(init_res, tuple) and len(init_res) >= 2 and init_res[1] is False:
+        raise RuntimeError(f"ACE-Step initialize_service failed: {init_res[0]}")
 
+    succeeded = 0
     for seed in seeds:
         out_wav = work_dir / f"score_{cache_key}_seed{seed}.wav"
+        tmp_dir = Path("/kaggle/tmp") / f"ace_seed_{seed}"
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir)
         t0 = time.perf_counter()
         status = "ok"
         err = None
         try:
-            result = handler.generate_music(
-                captions=caption,
-                lyrics="[Instrumental]" if spec.get("instrumental", True) else "",
+            _generate_one_seed(
+                handler,
+                caption=caption,
+                lyrics=lyrics,
                 bpm=bpm,
-                key_scale=musical_key,
-                duration=duration_s,
+                musical_key=musical_key,
+                duration_s=duration_s,
                 seed=seed,
-                inference_steps=8,
-                save_path=str(out_wav),
+                tmp_dir=tmp_dir,
+                out_wav=out_wav,
             )
-            if not out_wav.exists() and isinstance(result, str) and Path(result).exists():
-                Path(result).replace(out_wav)
+            succeeded += 1
         except Exception as exc:
             status = "error"
             err = str(exc)
@@ -82,7 +296,7 @@ def main() -> None:
             "provider": "kaggle",
             "model": spec.get("model", "ACE-Step/ACE-Step-1.5"),
             "executor": "kaggle",
-            "gpu": "T4",
+            "gpu": gpu_name,
             "params": {"caption": caption, "bpm": bpm, "key": musical_key, "duration_s": duration_s},
             "seed": seed,
             "input_key": cache_key,
@@ -99,6 +313,10 @@ def main() -> None:
         }
         with log_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+    print(f"[ace_worker] Done ({succeeded}/{len(seeds)} succeeded).")
+    if seeds and succeeded == 0:
+        raise RuntimeError("ace_worker produced 0 valid WAV files; inspect gpu_runs.jsonl.")
 
 
 if __name__ == "__main__":

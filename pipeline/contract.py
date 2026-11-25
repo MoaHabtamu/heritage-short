@@ -83,10 +83,21 @@ def validate_storyboard(
             if not ref_path.exists():
                 errors.append(f"Missing ref file for location '{lid}': {loc['ref']}")
 
-    # Export aspect IDs must cover both v916 and h169
-    export_ids = {e["id"] for e in sb["exports"]}
+    # Export aspect IDs must cover both v916 and h169 without duplicates, with even valid dimensions
+    export_ids_list = [e["id"] for e in sb["exports"]]
+    if len(export_ids_list) != len(set(export_ids_list)):
+        errors.append(f"Duplicate export id in exports: {export_ids_list}")
+    export_ids = set(export_ids_list)
     if export_ids != {"v916", "h169"}:
         errors.append(f"exports must contain both 'v916' and 'h169', got {sorted(export_ids)}")
+    for exp in sb["exports"]:
+        w, h = int(exp["size"][0]), int(exp["size"][1])
+        if w % 2 != 0 or h % 2 != 0:
+            errors.append(f"Export '{exp['id']}' size [{w}, {h}] must have even dimensions for yuv420p")
+        if exp["id"] == "v916" and h <= w:
+            errors.append(f"Export 'v916' size [{w}, {h}] must be vertical (height > width)")
+        if exp["id"] == "h169" and w <= h:
+            errors.append(f"Export 'h169' size [{w}, {h}] must be horizontal (width > height)")
 
     # Music selected seed must be in candidate_seeds
     music = sb["music"]
@@ -156,11 +167,16 @@ def validate_storyboard(
                     f"Shot {sid}: measured narration ({dur:.2f}s) exceeds slot ({available:.2f}s)"
                 )
         elif text:
-            # Conservative word-rate estimate (only warn/error on extreme overflow > 4.2 wps)
+            eff_avail = max(available - post_pad * 0.5, 0.5)
             words = len(text.split())
-            if words > 0 and (words / max(available - post_pad * 0.5, 0.5)) > 4.5:
+            geez_chars = sum(1 for ch in text if "\u1200" <= ch <= "\u137F")
+            if words > 0 and (words / eff_avail) > 4.5:
                 errors.append(
                     f"Shot {sid}: narration text ({words} words) likely too long for {shot['duration_s']}s shot"
+                )
+            elif geez_chars > 0 and (geez_chars / eff_avail) > 10.5:
+                errors.append(
+                    f"Shot {sid}: Amharic narration ({geez_chars} fidel chars) likely too dense for {shot['duration_s']}s shot"
                 )
 
     total_runtime_s = total_shots_s + float(sb["end_card"]["duration_s"])
@@ -189,22 +205,46 @@ def resolve_keyframe_prompt(sb: dict[str, Any], shot: dict[str, Any]) -> str:
     char_map = {c["id"]: c for c in sb["characters"]}
     loc_map = {l["id"]: l for l in sb["locations"]}
 
-    parts: list[str] = [shot["keyframe"]["prompt"].strip()]
+    kf_prompt = shot["keyframe"]["prompt"].strip()
+    parts: list[str] = [kf_prompt]
 
-    for cid in shot["characters"]:
-        desc = char_map[cid]["description"].strip()
-        parts.append(f"Character ({char_map[cid]['name']}): {desc}")
+    # Do not inject full facial/costume character descriptions into explicit hands-only inserts
+    is_hands_only = shot["keyframe"].get("refs") == [] and "hands only" in kf_prompt.lower()
+    if not is_hands_only:
+        for cid in shot["characters"]:
+            desc = char_map[cid]["description"].strip()
+            parts.append(f"Character ({char_map[cid]['name']}): {desc}")
 
     loc_id = shot.get("location")
     if loc_id and loc_id in loc_map:
         parts.append(f"Setting: {loc_map[loc_id]['description'].strip()}")
 
     parts.append(f"Style: {sb['style']['block'].strip()}")
-    if sb["style"].get("continuity_anchors"):
-        anchors = "; ".join(sb["style"]["continuity_anchors"])
+    # Scoped continuity anchors: shot override -> location override -> global style anchors
+    if "continuity_anchors" in shot:
+        anchors_list = shot.get("continuity_anchors") or []
+    elif loc_id and loc_id in loc_map and "continuity_anchors" in loc_map[loc_id]:
+        anchors_list = loc_map[loc_id].get("continuity_anchors") or []
+    else:
+        anchors_list = sb["style"].get("continuity_anchors") or []
+
+    if anchors_list:
+        anchors = "; ".join(anchors_list)
         parts.append(f"Continuity anchors: {anchors}")
 
     return " | ".join(parts)
+
+
+def apply_pronounce(text: str, pronounce: dict[str, str] | None) -> str:
+    """Apply explicit TTS pronunciation substitutions (e.g. '4.0' -> 'አራት ነጥብ ዜሮ')."""
+    if not pronounce:
+        return text
+    out = text
+    # Replace longest keys first to avoid partial shadowing
+    for src in sorted(pronounce.keys(), key=len, reverse=True):
+        if src:
+            out = out.replace(src, pronounce[src])
+    return out
 
 
 def resolve_ref_paths(sb: dict[str, Any], shot: dict[str, Any], base_dir: Path = ROOT_DIR) -> list[Path]:
@@ -214,7 +254,9 @@ def resolve_ref_paths(sb: dict[str, Any], shot: dict[str, Any], base_dir: Path =
     paths: list[Path] = []
     seen: set[Path] = set()
 
-    ref_ids = shot["keyframe"].get("refs") or list(shot["characters"])
+    # Respect explicit `"refs": []` (e.g. hands-only inserts) — only fall back to characters if `refs` is omitted/None
+    raw_refs = shot["keyframe"].get("refs")
+    ref_ids = list(shot["characters"]) if raw_refs is None else list(raw_refs)
     for ref_id in ref_ids:
         rel = None
         if ref_id in char_map:
@@ -236,6 +278,7 @@ def resolve_narration_params(sb: dict[str, Any], shot: dict[str, Any]) -> dict[s
     return {
         "model": defaults["model"],
         "language": sb["meta"]["language"],
+        "language_name": sb["meta"].get("language_name", sb["meta"]["language"]),
         "voice": narr.get("voice") or defaults["voice"],
         "style": narr.get("style") or defaults["style"],
         "text": narr["text"].strip(),

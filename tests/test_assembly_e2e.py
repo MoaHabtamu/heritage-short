@@ -16,6 +16,7 @@ from pipeline.providers.ffmpeg import (
     mix_and_master_audio,
     render_end_card_video,
     render_kenburns_clip,
+    render_video_segment,
 )
 
 TEMPLATE_PATH = ROOT_DIR / "schema" / "storyboard.template.json"
@@ -112,3 +113,62 @@ def test_ffmpeg_end_to_end_dual_aspect_assembly(tmp_path: Path) -> None:
         assert probe["audio_codec"] == "aac"
         assert 6.5 <= probe["duration_s"] <= 7.5
         assert res["aac_loudness"]["input_tp"] <= 0.0
+
+
+def test_wan_segment_hits_exact_target_frame_count(tmp_path: Path) -> None:
+    """Verify slowed 121-frame Wan clip produces exact target frames (192 for 8.0s @ 24fps) with zero drift."""
+    raw_wan = tmp_path / "wan_121f.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x640:rate=24",
+            "-frames:v",
+            "121",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(raw_wan),
+        ],
+        check=True,
+    )
+    out_seg = tmp_path / "seg_8s.mp4"
+    render_video_segment(
+        raw_wan,
+        out_seg,
+        duration_s=8.0,
+        dst_w=540,
+        dst_h=960,
+        fps=24,
+        trim_start_s=0.25,
+        trim_end_s=0.25,
+        is_wan=True,
+    )
+    nb_frames = int(
+        subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-count_frames",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_read_frames",
+                "-of",
+                "default=nw=1:nk=1",
+                str(out_seg),
+            ],
+            text=True,
+        ).strip()
+    )
+    info = probe_media(out_seg)
+    assert nb_frames == 192
+    assert 7.95 <= info["duration_s"] <= 8.05

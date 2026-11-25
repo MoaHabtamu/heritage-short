@@ -32,13 +32,19 @@ def redact_text(text: str | None) -> str | None:
     return out
 
 
+_SECRET_KEY_PATTERNS = re.compile(
+    r"(^|_)(api_?key|access_?key|kaggle_?key|secret|password|passwd|authorization|auth_?token|api_?token|access_?token|refresh_?token|cf_api_token|bearer|token)(_|$)|(?:apiKey|accessToken|authToken|refreshToken)$",
+    re.IGNORECASE,
+)
+
+
 def sanitize_obj(obj: Any) -> Any:
     if isinstance(obj, str):
         return redact_text(obj)
     if isinstance(obj, dict):
         cleaned = {}
         for k, v in obj.items():
-            if any(s in k.lower() for s in ("key", "token", "secret", "password", "auth")):
+            if _SECRET_KEY_PATTERNS.search(str(k)):
                 cleaned[k] = "[REDACTED]"
             else:
                 cleaned[k] = sanitize_obj(v)

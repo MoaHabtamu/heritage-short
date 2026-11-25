@@ -85,6 +85,12 @@ class Manifest:
     def get(self, stage: str, item_id: str) -> dict[str, Any] | None:
         return self.data["entries"].get(self._slot(stage, item_id))
 
+    def remove(self, stage: str, item_id: str) -> None:
+        slot = self._slot(stage, item_id)
+        if slot in self.data["entries"]:
+            del self.data["entries"][slot]
+            self.save()
+
     def is_hit(self, stage: str, item_id: str, cache_key: str, verify_hash: bool = False) -> bool:
         entry = self.get(stage, item_id)
         if not entry or entry.get("cache_key") != cache_key:
@@ -151,6 +157,7 @@ def key_for_keyframe(sb: dict[str, Any], shot: dict[str, Any], base_dir: Path = 
     """Note: keyframe.selected is intentionally excluded so changing pick does not regenerate."""
     kf = shot["keyframe"]
     model = kf.get("model") or sb["defaults"]["keyframe"]["model"]
+    fallback_model = sb["defaults"]["keyframe"].get("fallback_model", "")
     refs = resolve_ref_paths(sb, shot, base_dir=base_dir)
     ref_hashes = [{"name": p.name, "sha256": file_sha256(p)} for p in refs]
     return canonical_hash(
@@ -158,6 +165,7 @@ def key_for_keyframe(sb: dict[str, Any], shot: dict[str, Any], base_dir: Path = 
             "stage": "keyframes",
             "v": STAGE_VERSIONS["keyframes"],
             "model": model,
+            "fallback_model": fallback_model,
             "candidates": sb["defaults"]["keyframe"]["candidates"],
             "steps": sb["defaults"]["keyframe"].get("steps", 4),
             "size": sb["style"]["master"]["size"],
@@ -207,12 +215,13 @@ def key_for_shot_motion(
     )
 
 
-def key_for_music(sb: dict[str, Any]) -> str:
+def key_for_music(sb: dict[str, Any], effective_engine: str = "acestep") -> str:
     music = sb["music"]
     return canonical_hash(
         {
             "stage": "music",
             "v": STAGE_VERSIONS["music"],
+            "engine": effective_engine,
             "model": music["model"],
             "caption": music["caption"].strip(),
             "bpm": music["bpm"],
@@ -265,10 +274,12 @@ def build_plan(
         )
 
     # Keyframes
+    kf_hits: dict[str, bool] = {}
     for shot in sb["shots"]:
         sid = shot["id"]
         k = key_for_keyframe(sb, shot, base_dir=base_dir)
         hit = manifest.is_hit("keyframes", sid, k)
+        kf_hits[sid] = hit
         model = shot["keyframe"].get("model") or sb["defaults"]["keyframe"]["model"]
         rows.append(
             PlanRow(
@@ -286,6 +297,30 @@ def build_plan(
         sid = shot["id"]
         mode = shot["motion"]["mode"]
         kf_path = selected_keyframe_path(manifest, shot, base_dir=base_dir)
+
+        # If the upstream keyframe is dirty, downstream motion will also regenerate
+        if not kf_hits.get(sid, False):
+            eff = "kenburns_fallback" if (mode == "wan" and resolved_gpu == "kenburns") else mode
+            k_pending = key_for_shot_motion(sb, shot, None, effective_engine=eff)
+            rows.append(
+                PlanRow(
+                    "shots",
+                    sid,
+                    k_pending,
+                    eff,
+                    "FALLBACK" if eff == "kenburns_fallback" else "MISS",
+                    "upstream keyframe changed",
+                )
+            )
+            continue
+
+        # Always honor an already-cached Wan clip first (preserves clean-clone OFFLINE=1 reproduction)
+        if mode == "wan":
+            k_wan = key_for_shot_motion(sb, shot, kf_path, effective_engine="wan")
+            if manifest.is_hit("shots", sid, k_wan):
+                rows.append(PlanRow("shots", sid, k_wan, "wan", "HIT", "cached wan clip"))
+                continue
+
         effective_engine = mode
         is_fallback = False
         if mode == "wan" and resolved_gpu == "kenburns":
@@ -301,19 +336,25 @@ def build_plan(
             status, reason = "MISS", "keyframe or motion changed"
         rows.append(PlanRow("shots", sid, k, effective_engine, status, reason))
 
-    # Music
-    mk = key_for_music(sb)
-    mhit = manifest.is_hit("music", "score", mk)
-    rows.append(
-        PlanRow(
-            "music",
-            "score",
-            mk,
-            sb["music"]["model"],
-            "HIT" if mhit else "MISS",
-            "cached" if mhit else "new or modified score cues",
+    # Music — honor cached ACE-Step score first; keep drone fallback under a separate key
+    mk_ace = key_for_music(sb, effective_engine="acestep")
+    if manifest.is_hit("music", "score", mk_ace):
+        rows.append(PlanRow("music", "score", mk_ace, sb["music"]["model"], "HIT", "cached"))
+    elif resolved_gpu == "kenburns":
+        mk_fb = key_for_music(sb, effective_engine="drone_fallback")
+        fb_hit = manifest.is_hit("music", "score", mk_fb)
+        rows.append(
+            PlanRow(
+                "music",
+                "score",
+                mk_fb,
+                "ffmpeg:drone_fallback",
+                "HIT" if fb_hit else "FALLBACK",
+                "cached fallback" if fb_hit else "GPU_EXECUTOR=kenburns drone fallback",
+            )
         )
-    )
+    else:
+        rows.append(PlanRow("music", "score", mk_ace, sb["music"]["model"], "MISS", "new or modified score cues"))
 
     return rows
 

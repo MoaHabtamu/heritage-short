@@ -10,11 +10,15 @@ from pipeline.cache import (
     Manifest,
     build_plan,
     key_for_keyframe,
+    key_for_music,
     key_for_narration,
     key_for_shot_motion,
 )
-from pipeline.contract import ROOT_DIR, validate_storyboard
-from pipeline.runlog import RunLogger, merge_external_runs, read_runs
+from pipeline.contract import ROOT_DIR, apply_pronounce, resolve_keyframe_prompt, resolve_ref_paths, validate_storyboard
+from pipeline.providers.ffmpeg import _ass_timestamp
+from pipeline.providers.kaggle import prepare_job_bundle
+from pipeline.runlog import RunLogger, merge_external_runs, read_runs, sanitize_obj
+from pipeline.stages.assemble import _actual_end_card_lines
 
 TEMPLATE_PATH = ROOT_DIR / "schema" / "storyboard.template.json"
 
@@ -70,10 +74,12 @@ def test_one_keyframe_prompt_edit_invalidates_only_one_shot(tmp_path: Path) -> N
     rows_after = build_plan(sb_edit, manifest, gpu_executor="kaggle", base_dir=tmp_path)
 
     kf_misses = [r.item_id for r in rows_after if r.stage == "keyframes" and r.status == "MISS"]
+    shot_misses = [r.item_id for r in rows_after if r.stage == "shots" and r.status == "MISS"]
     narr_misses = [r.item_id for r in rows_after if r.stage == "narration" and r.status == "MISS"]
     music_misses = [r.item_id for r in rows_after if r.stage == "music" and r.status == "MISS"]
 
     assert kf_misses == ["s03"]
+    assert shot_misses == ["s03"]
     assert narr_misses == []
     assert music_misses == []
 
@@ -133,10 +139,148 @@ def test_runlog_redacts_secrets_and_merges_deduplicated(tmp_path: Path) -> None:
 
     ext = tmp_path / "gpu_runs.jsonl"
     ext.write_text(
-        json.dumps({"call_id": "c-dup1", "stage": "shots"}) + "\n"
-        + json.dumps({"call_id": "c-new2", "stage": "shots"}) + "\n",
+        json.dumps({"call_id": "c-dup1", "stage": "shots", "input_key": "keep-me"}) + "\n"
+        + json.dumps({"call_id": "c-new2", "stage": "shots", "input_key": "keep-me", "params": {"key": "D minor"}, "units": {"input_tokens": 12}}) + "\n",
         encoding="utf-8",
     )
     added = merge_external_runs(ext, runs_path)
     assert added == 1
-    assert len(read_runs(runs_path)) == 2
+    records = read_runs(runs_path)
+    assert len(records) == 2
+    # Legitimate telemetry fields must NOT be redacted
+    merged = records[1]
+    assert merged["input_key"] == "keep-me"
+    assert merged["params"]["key"] == "D minor"
+    assert merged["units"]["input_tokens"] == 12
+    assert sanitize_obj({"kaggle_key": "abc", "cf_api_token": "xyz", "cache_key": "ok"}) == {
+        "kaggle_key": "[REDACTED]",
+        "cf_api_token": "[REDACTED]",
+        "cache_key": "ok",
+    }
+
+
+def test_clean_clone_without_kaggle_preserves_cached_wan_and_acestep(tmp_path: Path) -> None:
+    sb = validate_storyboard(TEMPLATE_PATH)
+    manifest = _seed_full_manifest(sb, tmp_path)
+
+    # Even with gpu_executor="kenburns" (simulating clean clone with no Kaggle credentials),
+    # previously cached Wan shots and ACE-Step music MUST remain HIT and never be overwritten.
+    rows = build_plan(sb, manifest, gpu_executor="kenburns", base_dir=tmp_path)
+    assert all(r.status == "HIT" for r in rows)
+
+
+def test_music_drone_fallback_key_never_collides_with_acestep() -> None:
+    sb = validate_storyboard(TEMPLATE_PATH)
+    assert key_for_music(sb, "acestep") != key_for_music(sb, "drone_fallback")
+
+
+def test_apply_pronounce_and_scoped_prompt_anchors() -> None:
+    assert apply_pronounce("በ 4.0 ውጤት", {"4.0": "አራት ነጥብ ዜሮ"}) == "በ አራት ነጥብ ዜሮ ውጤት"
+    real_sb_path = ROOT_DIR / "storyboard.json"
+    if real_sb_path.exists():
+        sb = validate_storyboard(real_sb_path)
+        s08 = next(s for s in sb["shots"] if s["id"] == "s08")
+        p08 = resolve_keyframe_prompt(sb, s08)
+        assert "CRT" not in p08
+        assert "late-2000s" not in p08
+        s02 = next(s for s in sb["shots"] if s["id"] == "s02")
+        p02 = resolve_keyframe_prompt(sb, s02)
+        assert "CRT" in p02
+
+
+def test_kaggle_bundle_embeds_manifest_and_inputs(tmp_path: Path) -> None:
+    fake_kf = tmp_path / "kf_s02.jpg"
+    fake_kf.write_bytes(b"\xff\xd8\xff\xe0FAKE_JPEG_BYTES")
+    bundle = prepare_job_bundle(
+        job_name="test_wan",
+        manifest_payload={"run_id": "r-test", "jobs": [{"shot_id": "s02", "keyframe_file": "kf_s02.jpg"}]},
+        input_files=[fake_kf],
+        worker_script=ROOT_DIR / "gpu" / "wan_worker.py",
+        base_dir=tmp_path,
+    )
+    pushed_script = (bundle / "wan_worker.py").read_text(encoding="utf-8")
+    assert 'EMBEDDED_BUNDLE_B64 = ""' not in pushed_script
+    assert 'EMBEDDED_BUNDLE_B64 = "' in pushed_script
+
+
+def test_wan_worker_frames_valid_handles_float_0_1() -> None:
+    from gpu.wan_worker import _frames_valid
+
+    # Valid [0, 1] float frames as returned by diffusers by default
+    valid_float = [
+        [[[0.15 + ((r + c) % 5) * 0.15, 0.3, 0.7] for c in range(8)] for r in range(8)]
+        for _ in range(2)
+    ]
+    ok, mean_v, std_v = _frames_valid(valid_float)
+    assert ok is True and mean_v > 50.0 and std_v > 10.0
+
+    # All-black frame must fail
+    black = [[[[0.0, 0.0, 0.0] for _ in range(4)] for _ in range(4)] for _ in range(2)]
+    ok_b, _, _ = _frames_valid(black)
+    assert ok_b is False
+
+    # NaN frame must fail
+    nan_frame = [[[[float("nan"), 0.5, 0.5] for _ in range(2)] for _ in range(2)]]
+    ok_n, _, _ = _frames_valid(nan_frame)
+    assert ok_n is False
+
+    # uint8/int all-1s dark frame must NOT be scaled by 255x and must fail
+    dark_int = [[[[1, 1, 1] for _ in range(4)] for _ in range(4)] for _ in range(2)]
+    ok_d, _, _ = _frames_valid(dark_int)
+    assert ok_d is False
+
+
+def test_explicit_empty_refs_respected_and_hands_only_skips_face_desc(tmp_path: Path) -> None:
+    real_sb_path = ROOT_DIR / "storyboard.json"
+    if not real_sb_path.exists():
+        return
+    sb = validate_storyboard(real_sb_path)
+    # Give dad an existing golden_ref on disk
+    ref_file = tmp_path / "refs" / "dad.jpg"
+    ref_file.parent.mkdir(parents=True, exist_ok=True)
+    ref_file.write_bytes(b"FAKE_REF")
+    sb["characters"][0]["golden_ref"] = "refs/dad.jpg"
+
+    s02 = next(s for s in sb["shots"] if s["id"] == "s02")
+    assert s02["keyframe"]["refs"] == []
+    assert resolve_ref_paths(sb, s02, base_dir=tmp_path) == []
+    assert "Character (Dad" not in resolve_keyframe_prompt(sb, s02)
+
+    s05 = next(s for s in sb["shots"] if s["id"] == "s05")
+    assert resolve_ref_paths(sb, s05, base_dir=tmp_path) == [ref_file.resolve()]
+
+
+def test_ass_timestamp_rollover_and_redaction_and_dynamic_end_card(tmp_path: Path) -> None:
+    assert _ass_timestamp(59.996) == "0:01:00.00"
+    assert _ass_timestamp(3599.999) == "1:00:00.00"
+
+    redacted = sanitize_obj(
+        {
+            "token": "secret1",
+            "accessToken": "secret2",
+            "apiKey": "secret3",
+            "input_tokens": 42,
+            "output_tokens": 18,
+            "input_key": "abc123",
+            "key": "D minor",
+        }
+    )
+    assert redacted["token"] == "[REDACTED]"
+    assert redacted["accessToken"] == "[REDACTED]"
+    assert redacted["apiKey"] == "[REDACTED]"
+    assert redacted["input_tokens"] == 42
+    assert redacted["output_tokens"] == 18
+    assert redacted["input_key"] == "abc123"
+    assert redacted["key"] == "D minor"
+
+    sb = validate_storyboard(TEMPLATE_PATH)
+    manifest = Manifest(tmp_path / "outputs" / "manifest.json", base_dir=tmp_path)
+    dummy = tmp_path / "dummy.bin"
+    dummy.write_bytes(b"x")
+    manifest.record("shots", "s02", "k", "kenburns_fallback", [dummy], "r1")
+    manifest.record("music", "score", "k", "ffmpeg:drone_fallback", [dummy], "r1")
+    ec_lines = _actual_end_card_lines(sb, manifest)
+    assert "FFmpeg Ken Burns" in ec_lines[-1]
+    assert "FFmpeg Ambient Pad" in ec_lines[-1]
+    assert "Wan 2.2" not in ec_lines[-1]
+    assert "ACE-Step" not in ec_lines[-1]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from pipeline.cache import Manifest, canonical_hash, file_sha256
+from pipeline.cache import Manifest, canonical_hash, file_sha256, key_for_narration
 from pipeline.contract import ROOT_DIR
 from pipeline.measure import probe_media
 from pipeline.providers.ffmpeg import (
@@ -24,7 +24,7 @@ def _compute_timeline(
     manifest: Manifest,
     base_dir: Path,
 ) -> tuple[list[dict[str, Any]], float]:
-    """Build exact shot timeline using measured WAV durations when available."""
+    """Build exact shot timeline using verified current narration WAV durations when available."""
     pre_default = float(sb["defaults"]["narration"].get("pre_pad_s", 0.35))
     post_default = float(sb["defaults"]["narration"].get("post_pad_s", 0.45))
 
@@ -36,12 +36,15 @@ def _compute_timeline(
         lead_in = float(narr.get("lead_in_s", pre_default))
         wav_path: Path | None = None
         wav_dur = 0.0
-        entry = manifest.get("narration", sid)
-        if entry and entry.get("files"):
-            p = base_dir / entry["files"][0]["path"]
-            if p.exists():
-                wav_path = p
-                wav_dur = probe_media(p)["duration_s"]
+        if narr["text"].strip():
+            ckey = key_for_narration(sb, shot)
+            if manifest.is_hit("narration", sid, ckey):
+                entry = manifest.get("narration", sid)
+                assert entry is not None
+                p = base_dir / entry["files"][0]["path"]
+                if p.exists():
+                    wav_path = p
+                    wav_dur = probe_media(p)["duration_s"]
 
         slot_dur = max(float(shot["duration_s"]), (lead_in + wav_dur + post_default) if wav_dur > 0 else 0.0)
         timings.append(
@@ -60,6 +63,51 @@ def _compute_timeline(
 
     total_duration_s = cursor + float(sb["end_card"]["duration_s"])
     return timings, total_duration_s
+
+
+def _actual_models_comment(sb: dict[str, Any], manifest: Manifest) -> str:
+    """Derive MP4 metadata credits from the engines that actually produced the final assets."""
+    kf_engines = sorted({(manifest.get("keyframes", s["id"]) or {}).get("engine", sb["defaults"]["keyframe"]["model"]) for s in sb["shots"]})
+    shot_engines = sorted({(manifest.get("shots", s["id"]) or {}).get("engine", s["motion"]["mode"]) for s in sb["shots"]})
+    narr_engines = sorted({(manifest.get("narration", s["id"]) or {}).get("engine", sb["defaults"]["narration"]["model"]) for s in sb["shots"] if s["narration"]["text"].strip()})
+    music_engine = (manifest.get("music", "score") or {}).get("engine", sb["music"]["model"])
+    return (
+        f"AI-Generated Short | Keyframes: {', '.join(kf_engines)} | "
+        f"Motion: {', '.join(shot_engines)} | "
+        f"Music: {music_engine} | Narration: {', '.join(narr_engines) or 'none'}"
+    )
+
+
+def _actual_end_card_lines(sb: dict[str, Any], manifest: Manifest) -> list[str]:
+    """Ensure the visible AI end card credits only engines that actually produced the final assets."""
+    lines = list(sb["end_card"]["lines"])
+    kf_engines = {(manifest.get("keyframes", s["id"]) or {}).get("engine", "") for s in sb["shots"]}
+    shot_engines = {(manifest.get("shots", s["id"]) or {}).get("engine", "") for s in sb["shots"]}
+    music_engine = (manifest.get("music", "score") or {}).get("engine", "")
+
+    credits: list[str] = ["Gemini TTS"]
+    if any("schnell" in e for e in kf_engines) and any("klein" in e for e in kf_engines):
+        credits.append("FLUX.2 klein + FLUX.1 schnell")
+    elif any("schnell" in e for e in kf_engines):
+        credits.append("FLUX.1 schnell")
+    else:
+        credits.append("FLUX.2 klein")
+
+    if "wan" in shot_engines:
+        credits.append("Wan 2.2 + FFmpeg")
+    else:
+        credits.append("FFmpeg Ken Burns")
+
+    if "drone_fallback" in music_engine:
+        credits.append("FFmpeg Ambient Pad")
+    else:
+        credits.append("ACE-Step 1.5")
+
+    credit_line = " · ".join(credits)
+    # Replace the last line if it is a model-credit line (contains '·')
+    if lines and "·" in lines[-1]:
+        lines[-1] = credit_line
+    return lines
 
 
 def run_radio_cut(
@@ -92,7 +140,22 @@ def run_radio_cut(
         height=1920,
         fps=int(sb["meta"]["fps"]),
     )
-    return {"path": str(out_mp4), "duration_s": round(probe["duration_s"], 2), "mix": mix_stats}
+    per_shot = [
+        {
+            "shot_id": t["shot_id"],
+            "planned_s": float(t["shot"]["duration_s"]),
+            "actual_slot_s": round(t["duration_s"], 2),
+            "speech_s": round(t["speech_dur_s"], 2),
+        }
+        for t in timings
+    ]
+    return {
+        "path": str(out_mp4),
+        "duration_s": round(probe["duration_s"], 2),
+        "within_60_90_bounds": 60.0 <= total_s <= 90.0,
+        "shots": per_shot,
+        "mix": mix_stats,
+    }
 
 
 def run_assemble(
@@ -102,20 +165,28 @@ def run_assemble(
     *,
     run_id: str,
     base_dir: Path = ROOT_DIR,
+    enforce_bounds: bool = True,
 ) -> dict[str, Any]:
     """Build cached per-aspect shot segments, master audio, subtitles, end card, and both MP4s."""
     timings, total_s = _compute_timeline(sb, manifest, base_dir)
+    if enforce_bounds and not (60.0 <= total_s <= 90.0):
+        stretched = [
+            f"{t['shot_id']} ({t['duration_s']:.1f}s vs planned {t['shot']['duration_s']}s)"
+            for t in timings
+            if t["duration_s"] > float(t["shot"]["duration_s"]) + 0.05
+        ]
+        raise RuntimeError(
+            f"Assembled runtime {total_s:.2f}s violates the hard 60-90s constraint. "
+            f"Stretched shots: {', '.join(stretched) or 'none'}. Trim narration or shot durations."
+        )
 
     # 1. Master audio once (shared identically by both aspect ratios)
     master_wav = base_dir / "outputs" / "tmp" / "final_master_48k.wav"
     mix_stats = mix_and_master_audio(timings, music_wav, total_s, sb["mix"], master_wav)
 
     exports_report: dict[str, Any] = {}
-    models_used = (
-        f"AI-Generated Short | Keyframes: {sb['defaults']['keyframe']['model']} | "
-        f"Video: {sb['defaults']['motion']['model']} + FFmpeg | "
-        f"Music: {sb['music']['model']} | Narration: {sb['defaults']['narration']['model']}"
-    )
+    models_used = _actual_models_comment(sb, manifest)
+    fps = int(sb["meta"]["fps"])
 
     for exp in sb["exports"]:
         aspect_id = exp["id"]
@@ -131,19 +202,25 @@ def run_assemble(
             if not shot_entry or not shot_entry.get("files"):
                 raise RuntimeError(f"Missing rendered shot clip for {sid} in manifest")
             src_clip = base_dir / shot_entry["files"][0]["path"]
+            is_wan = shot_entry.get("engine") == "wan"
             framing = shot["framing"][aspect_id]
-            trim_s = float(shot["motion"].get("trim_start_s", 0.0))
-            trim_e = float(shot["motion"].get("trim_end_s", 0.0))
+            # Only apply Wan edge trims to actual Wan clips, never to Ken Burns clips
+            trim_s = float(shot["motion"].get("trim_start_s", 0.0)) if is_wan else 0.0
+            trim_e = float(shot["motion"].get("trim_end_s", 0.0)) if is_wan else 0.0
+            transition_in = str(shot.get("transition_in", "cut"))
 
             seg_key = canonical_hash(
                 {
+                    "v": 2,
                     "src_sha": file_sha256(src_clip),
                     "aspect": aspect_id,
                     "size": [dst_w, dst_h],
                     "duration_s": round(item["duration_s"], 3),
-                    "fps": sb["meta"]["fps"],
+                    "fps": fps,
                     "framing": framing,
                     "trim": [trim_s, trim_e],
+                    "is_wan": is_wan,
+                    "transition_in": transition_in,
                 }
             )
             seg_mp4 = seg_dir / f"{sid}_{seg_key}.mp4"
@@ -154,26 +231,29 @@ def run_assemble(
                     duration_s=item["duration_s"],
                     dst_w=dst_w,
                     dst_h=dst_h,
-                    fps=int(sb["meta"]["fps"]),
+                    fps=fps,
                     focus_x=float(framing["focus_x"]),
                     focus_y=float(framing["focus_y"]),
                     trim_start_s=trim_s,
                     trim_end_s=trim_e,
+                    is_wan=is_wan,
+                    transition_in=transition_in,
                 )
             segment_paths.append(seg_mp4)
 
-        # Deterministic Pillow + FFmpeg AI disclosure end card
+        # Deterministic Pillow + FFmpeg AI disclosure end card (reflecting actual engines used)
         ec = sb["end_card"]
-        ec_key = canonical_hash({"lines": ec["lines"], "dur": ec["duration_s"], "size": [dst_w, dst_h]})
+        ec_lines = _actual_end_card_lines(sb, manifest)
+        ec_key = canonical_hash({"lines": ec_lines, "dur": ec["duration_s"], "size": [dst_w, dst_h], "fps": fps})
         ec_mp4 = seg_dir / f"end_card_{ec_key}.mp4"
         if not ec_mp4.exists():
             render_end_card_video(
                 ec_mp4,
-                lines=ec["lines"],
+                lines=ec_lines,
                 duration_s=float(ec["duration_s"]),
                 dst_w=dst_w,
                 dst_h=dst_h,
-                fps=int(sb["meta"]["fps"]),
+                fps=fps,
             )
         segment_paths.append(ec_mp4)
 

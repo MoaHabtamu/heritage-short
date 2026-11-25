@@ -126,7 +126,11 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
           "description": { "type": "string", "minLength": 10 },
-          "ref": { "type": "string" }
+          "ref": { "type": "string" },
+          "continuity_anchors": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 3 }
+          }
         }
       }
     },
@@ -224,6 +228,10 @@
             "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" }
           },
           "location": { "type": ["string", "null"] },
+          "continuity_anchors": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 3 }
+          },
           "keyframe": {
             "type": "object",
             "additionalProperties": false,
