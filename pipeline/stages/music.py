@@ -156,6 +156,12 @@ def run_music(
         assert entry is not None
         return base_dir / entry["files"][0]["path"]
 
+    if offline:
+        raise RuntimeError(
+            f"OFFLINE=1 cache miss for music:score (acestep key={ckey_ace}, fallback key={ckey_fb}). "
+            "Run without OFFLINE=1 or populate outputs/music/."
+        )
+
     t0 = time.perf_counter()
     fallback_wav = music_dir / f"score_{ckey_fb}_seed{selected_seed}_fallback.wav"
     generate_drone_placeholder(fallback_wav, duration_s=float(music["duration_s"]))

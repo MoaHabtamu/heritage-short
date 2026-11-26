@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from pipeline.stages.assemble import run_assemble, run_radio_cut
 from pipeline.stages.keyframes import generate_character_sheets, run_keyframes
 from pipeline.stages.music import run_music
 from pipeline.stages.narration import run_narration
-from pipeline.stages.script import run_smoke_tests
+from pipeline.stages.script import draft_storyboard_from_notes, run_smoke_tests
 from pipeline.stages.shots import run_shots
 
 
@@ -83,6 +84,15 @@ def main(argv: list[str] | None = None) -> int:
     # smoke
     p_smoke = sub.add_parser("smoke", help="Run 1 minimal call per configured provider and log to runs.jsonl")
     p_smoke.add_argument("--storyboard", type=Path, default=ROOT_DIR / "storyboard.json")
+
+    # script
+    p_scr = sub.add_parser("script", help="Draft a validated storyboard.json from story notes via Gemini Flash")
+    p_scr.add_argument("--notes", type=Path, required=True, help="Path to plain-text story notes")
+    p_scr.add_argument("--language", default="am-ET")
+    p_scr.add_argument("--language-name", default="Amharic")
+    p_scr.add_argument("--audience", required=True)
+    p_scr.add_argument("--intent", required=True)
+    p_scr.add_argument("--out", type=Path, default=ROOT_DIR / "storyboard.draft.json")
 
     # character-sheet
     p_cs = sub.add_parser("character-sheet", help="Generate candidate character reference sheets")
@@ -169,12 +179,28 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.cmd == "smoke":
-            logger = RunLogger(DEFAULT_RUNS_PATH)
+            logger = RunLogger(DEFAULT_RUNS_PATH, base_dir=base_dir)
             sb_opt = validate_storyboard(args.storyboard) if args.storyboard.exists() else None
             res = run_smoke_tests(logger, base_dir=base_dir, sb=sb_opt)
             print(json.dumps(res, indent=2, ensure_ascii=False))
             any_err = any(isinstance(v, dict) and v.get("status") in ("error", "invalid_image") for v in res.values())
             return 1 if any_err else 0
+
+        if args.cmd == "script":
+            logger = RunLogger(DEFAULT_RUNS_PATH, base_dir=base_dir)
+            notes_text = args.notes.read_text(encoding="utf-8")
+            out_path = draft_storyboard_from_notes(
+                story_notes=notes_text,
+                language=args.language,
+                language_name=args.language_name,
+                audience=args.audience,
+                intent=args.intent,
+                out_path=args.out,
+                logger=logger,
+            )
+            validate_storyboard(out_path)
+            print(f"Drafted and validated storyboard: {out_path}")
+            return 0
 
         if args.cmd == "character-sheet":
             sb = validate_storyboard(args.storyboard)
@@ -229,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
                 offline=args.offline,
                 base_dir=base_dir,
             )
-            report = run_assemble(sb, manifest, music_wav, run_id=logger.run_id, base_dir=base_dir)
+            report = run_assemble(sb, manifest, music_wav, run_id=logger.run_id, logger=logger, base_dir=base_dir)
             print(f"\nRun ID: {logger.run_id}")
             print(json.dumps(report["exports"], indent=2))
             return 0
@@ -237,26 +263,28 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "stage":
             sb = validate_storyboard(args.storyboard)
             manifest = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
-            logger = RunLogger(DEFAULT_RUNS_PATH)
+            logger = RunLogger(DEFAULT_RUNS_PATH, base_dir=base_dir)
+            rows = build_plan(sb, manifest, gpu_executor=args.gpu_executor, base_dir=base_dir)
+            save_plan_artifact(rows, logger.run_id, base_dir=base_dir)
             only = {x.strip() for x in args.only.split(",") if x.strip()} or None
             if args.name == "narration":
-                res = run_narration(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline)
+                res = run_narration(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline, base_dir=base_dir)
                 print(f"Narration ready ({len(res)} shots)")
             elif args.name == "keyframes":
-                res = run_keyframes(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline)
+                res = run_keyframes(sb, manifest, logger, only_shots=only, force=args.force, offline=args.offline, base_dir=base_dir)
                 print(f"Keyframes ready ({len(res)} shots)")
             elif args.name == "shots":
                 res = run_shots(
-                    sb, manifest, logger, gpu_executor=args.gpu_executor, only_shots=only, force=args.force, offline=args.offline
+                    sb, manifest, logger, gpu_executor=args.gpu_executor, only_shots=only, force=args.force, offline=args.offline, base_dir=base_dir
                 )
                 print(f"Shots ready ({len(res)} shots)")
             elif args.name == "music":
-                wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, force=args.force, offline=args.offline)
+                wav = run_music(sb, manifest, logger, gpu_executor=args.gpu_executor, force=args.force, offline=args.offline, base_dir=base_dir)
                 print(f"Music ready: {wav}")
             elif args.name == "assemble":
                 # Reuse existing cached score if present; never overwrite ACE-Step with drone
-                wav = run_music(sb, manifest, logger, gpu_executor="kenburns", offline=True)
-                rep = run_assemble(sb, manifest, wav, run_id=logger.run_id)
+                wav = run_music(sb, manifest, logger, gpu_executor="kenburns", offline=True, base_dir=base_dir)
+                rep = run_assemble(sb, manifest, wav, run_id=logger.run_id, logger=logger, base_dir=base_dir)
                 print(json.dumps(rep["exports"], indent=2))
             return 0
 
@@ -266,8 +294,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.cmd == "ceiling-tts":
-            logger = RunLogger(DEFAULT_RUNS_PATH)
+            logger = RunLogger(DEFAULT_RUNS_PATH, base_dir=base_dir)
             out_wav = base_dir / "outputs" / "ceiling" / f"tts_{args.lang}.wav"
+            tmeta: dict[str, Any] | None = None
             try:
                 try:
                     tmeta = generate_tts_wav(
@@ -293,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
                             input_key=f"ceiling-{args.lang}",
                             attempt=1,
                             status="quota_fallback",
-                            latency_ms=0,
+                            latency_ms=None,
                             error=str(first_exc),
                         )
                         tmeta = generate_tts_wav(
@@ -306,70 +335,98 @@ def main(argv: list[str] | None = None) -> int:
                         )
                     else:
                         raise
-                transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
-                cer = _cer(args.text, transcript)
-                cer_np = _cer(args.text, transcript, strip_punct=True)
-                wer = _wer(args.text, transcript)
                 logger.log(
                     stage="ceiling_tts",
                     shot_id=args.lang,
                     provider="google-ai-studio",
                     model=tmeta["model"],
                     executor="api",
-                    params={
-                        "lang": args.lang,
-                        "lang_name": args.lang_name,
-                        "voice": args.voice,
-                        "asr_model": ameta["model"],
-                        "tts_ms": tmeta["latency_ms"],
-                        "asr_ms": ameta["latency_ms"],
-                    },
+                    params={"lang": args.lang, "lang_name": args.lang_name, "voice": args.voice},
                     seed=None,
                     input_key=f"ceiling-{args.lang}",
                     attempt=1,
                     status="ok",
-                    latency_ms=tmeta["latency_ms"] + ameta["latency_ms"],
+                    latency_ms=tmeta["latency_ms"],
                     units=tmeta["units"],
                     list_usd=estimate_list_usd("google-ai-studio", tmeta["model"], tmeta["units"]),
                     outputs=[{"path": str(out_wav.relative_to(base_dir))}],
-                    extra={"cer": cer, "cer_no_punct": cer_np, "wer": wer, "transcript": transcript},
                 )
-                result_row = {
-                    "lang": args.lang,
-                    "lang_name": args.lang_name,
-                    "tts_model": tmeta["model"],
-                    "asr_model": ameta["model"],
-                    "wav": str(out_wav.relative_to(base_dir)),
-                    "tts_ms": tmeta["latency_ms"],
-                    "asr_ms": ameta["latency_ms"],
-                    "reference": args.text,
-                    "transcript": transcript,
-                    "cer": cer,
-                    "cer_no_punct": cer_np,
-                    "wer": wer,
-                }
-                bench_json = base_dir / "outputs" / "ceiling" / "benchmark_results.json"
-                existing = json.loads(bench_json.read_text(encoding="utf-8")) if bench_json.exists() else []
-                existing = [r for r in existing if r.get("lang") != args.lang] + [result_row]
-                bench_json.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-                print(json.dumps(result_row, indent=2, ensure_ascii=False))
-                return 0
             except Exception as exc:
                 logger.log(
                     stage="ceiling_tts",
                     shot_id=args.lang,
                     provider="google-ai-studio",
-                    model="gemini-tts",
+                    model=args.model,
                     executor="api",
                     params={"lang": args.lang, "voice": args.voice},
                     seed=None,
                     input_key=f"ceiling-{args.lang}",
                     attempt=1,
                     status="error",
-                    latency_ms=0,
+                    latency_ms=None,
                     error=str(exc),
                 )
                 raise
+
+            try:
+                transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
+                cer = _cer(args.text, transcript)
+                cer_np = _cer(args.text, transcript, strip_punct=True)
+                wer = _wer(args.text, transcript)
+                logger.log(
+                    stage="ceiling_asr",
+                    shot_id=args.lang,
+                    provider="google-ai-studio",
+                    model=ameta["model"],
+                    executor="api",
+                    params={"lang": args.lang, "lang_name": args.lang_name},
+                    seed=None,
+                    input_key=f"ceiling-asr-{args.lang}",
+                    attempt=1,
+                    status="ok",
+                    latency_ms=ameta["latency_ms"],
+                    units=ameta.get("units", {}),
+                    list_usd=estimate_list_usd("google-ai-studio", ameta["model"], ameta.get("units", {})),
+                    outputs=[],
+                    extra={"cer": cer, "cer_no_punct": cer_np, "wer": wer, "transcript": transcript},
+                )
+            except Exception as exc:
+                logger.log(
+                    stage="ceiling_asr",
+                    shot_id=args.lang,
+                    provider="google-ai-studio",
+                    model=os.environ.get("GEMINI_ASR_MODEL", "gemini-3.5-flash-lite"),
+                    executor="api",
+                    params={"lang": args.lang, "lang_name": args.lang_name},
+                    seed=None,
+                    input_key=f"ceiling-asr-{args.lang}",
+                    attempt=1,
+                    status="error",
+                    latency_ms=None,
+                    error=str(exc),
+                )
+                raise
+
+            result_row = {
+                "lang": args.lang,
+                "lang_name": args.lang_name,
+                "tts_model": tmeta["model"],
+                "asr_model": ameta["model"],
+                "wav": str(out_wav.relative_to(base_dir)),
+                "tts_ms": tmeta["latency_ms"],
+                "asr_ms": ameta["latency_ms"],
+                "reference": args.text,
+                "transcript": transcript,
+                "cer": cer,
+                "cer_no_punct": cer_np,
+                "wer": wer,
+            }
+            bench_json = base_dir / "outputs" / "ceiling" / "benchmark_results.json"
+            existing = json.loads(bench_json.read_text(encoding="utf-8")) if bench_json.exists() else []
+            existing = [r for r in existing if r.get("lang") != args.lang] + [result_row]
+            bench_json.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(json.dumps(result_row, indent=2, ensure_ascii=False))
+            return 0
 
     except ContractError as exc:
         print(f"CONTRACT ERROR:\n{exc}", file=sys.stderr)

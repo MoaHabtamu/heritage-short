@@ -29,18 +29,19 @@ os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
 CLOUD_T4_USD_PER_HOUR = 0.35
+ACESTEP_GIT_REF = os.environ.get("ACESTEP_GIT_REF", "main")
 
 
-def _ensure_acestep() -> Path:
+def _ensure_acestep() -> tuple[Path, str]:
     repo_dir = Path("/kaggle/tmp/ACE-Step-1.5")
     if not repo_dir.exists():
         subprocess.run(
-            ["git", "clone", "--depth", "1", "https://github.com/ACE-Step/ACE-Step-1.5.git", str(repo_dir)],
+            ["git", "clone", "--depth", "1", "--branch", ACESTEP_GIT_REF, "https://github.com/ACE-Step/ACE-Step-1.5.git", str(repo_dir)],
             check=True,
         )
         # Kaggle runs Python 3.13 while ACE-Step's pyproject.toml pins requires-python <3.13.
         # Skip `pip install -e` (which fails the Python version check) and import directly via sys.path,
-        # installing only missing lightweight runtime deps without touching Kaggle's CUDA PyTorch.
+        # installing only missing lightweight runtime deps with tested upper bounds.
         subprocess.run(
             [
                 sys.executable,
@@ -48,39 +49,50 @@ def _ensure_acestep() -> Path:
                 "pip",
                 "install",
                 "-q",
-                "loguru",
-                "einops",
-                "soundfile",
-                "scipy",
-                "vector-quantize-pytorch",
-                "toml",
-                "pydantic",
+                "loguru>=0.7.0,<0.8",
+                "einops>=0.8.0,<0.9",
+                "soundfile>=0.12.0,<0.14",
+                "scipy>=1.13.0,<1.17",
+                "vector-quantize-pytorch>=1.21.0,<1.24",
+                "toml>=0.10.2,<0.11",
+                "pydantic>=2.7.0,<3.0",
                 "transformers>=4.51.0,<4.57.0",
-                "diffusers>=0.34.0",
-                "accelerate>=1.3.0",
+                "diffusers>=0.34.0,<0.37.0",
+                "accelerate>=1.3.0,<1.7.0",
             ],
             check=True,
         )
     if str(repo_dir) not in sys.path:
         sys.path.insert(0, str(repo_dir))
 
-    # Work around vector-quantize-pytorch ResidualFSQ asserting `.all()` on meta tensors
+    ace_rev = "unknown"
     try:
+        ace_rev = subprocess.check_output(
+            ["git", "-C", str(repo_dir), "rev-parse", "--short", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except Exception:
+        pass
+
+    # Narrow compatibility guard for vector-quantize-pytorch ResidualFSQ asserting `.all()` on meta tensors
+    try:
+        import importlib
         import inspect as _insp
         import vector_quantize_pytorch.residual_fsq as _rfsq  # type: ignore
 
         rfsq_file = Path(_insp.getfile(_rfsq))
         src = rfsq_file.read_text(encoding="utf-8")
         bad = "assert (levels_tensor > 1).all()"
-        good = "pass  # skip meta-tensor item() check"
-        if bad in src:
+        good = "assert levels_tensor.is_meta or (levels_tensor > 1).all()  # meta-tensor guard"
+        if bad in src and good not in src:
             rfsq_file.write_text(src.replace(bad, good), encoding="utf-8")
-            import importlib
             importlib.reload(_rfsq)
-    except Exception:
-        pass
+            print(f"[ace_worker] Applied narrow ResidualFSQ meta-tensor guard in {rfsq_file}")
+    except Exception as patch_exc:
+        print(f"[ace_worker] WARNING: ResidualFSQ meta-tensor guard skipped: {patch_exc}", file=sys.stderr)
 
-    return repo_dir
+    return repo_dir, ace_rev
 
 
 def _locate_manifest(work_dir: Path) -> dict[str, Any]:
@@ -259,9 +271,17 @@ def main() -> None:
     lyrics = "[Instrumental]" if spec.get("instrumental", True) else ""
     log_path = work_dir / "gpu_runs.jsonl"
 
-    repo_dir = _ensure_acestep()
+    repo_dir, ace_rev = _ensure_acestep()
+    import importlib.metadata as _imeta
     import torch
     from acestep.handler import AceStepHandler  # type: ignore
+
+    runtime_versions = {
+        "acestep_git_rev": ace_rev,
+        "torch": getattr(torch, "__version__", "unknown"),
+        "transformers": _imeta.version("transformers") if _imeta else "unknown",
+        "diffusers": _imeta.version("diffusers") if _imeta else "unknown",
+    }
 
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     handler = AceStepHandler()
@@ -310,7 +330,14 @@ def main() -> None:
             "model": spec.get("model", "ACE-Step/ACE-Step-1.5"),
             "executor": "kaggle",
             "gpu": gpu_name,
-            "params": {"caption": caption, "bpm": bpm, "key": musical_key, "duration_s": duration_s},
+            "params": {
+                "caption": caption,
+                "bpm": bpm,
+                "key": musical_key,
+                "duration_s": duration_s,
+                "inference_steps": 8,
+                "runtime_versions": runtime_versions,
+            },
             "seed": seed,
             "input_key": cache_key,
             "attempt": 1,
@@ -322,6 +349,7 @@ def main() -> None:
             "cost_usd": 0.0,
             "list_usd": round((gpu_s / 3600.0) * CLOUD_T4_USD_PER_HOUR, 6),
             "outputs": [{"path": out_wav.name}] if status == "ok" else [],
+            "git_sha": spec.get("git_sha"),
             "host": "kaggle-t4",
         }
         with log_path.open("a", encoding="utf-8") as f:

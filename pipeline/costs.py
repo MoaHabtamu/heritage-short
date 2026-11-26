@@ -76,8 +76,13 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
     for r in model_records:
         by_stage[r.get("stage", "unknown")].append(r)
 
+    local_by_stage: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in local_records:
+        local_by_stage[r.get("stage", "unknown")].append(r)
+
     total_actual = sum(float(r.get("cost_usd") or 0.0) for r in records)
     total_list = sum(float(r.get("list_usd") or 0.0) for r in records)
+    shots_list = sum(float(r.get("list_usd") or 0.0) for r in by_stage.get("shots", []))
     total_gpu_min = sum(float(r.get("gpu_s") or 0.0) / 60.0 for r in records)
     orch_min = kaggle_orch_s / 60.0
 
@@ -89,42 +94,67 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
         "",
         "## Summary",
         "",
-        f"- **Total logged non-local AI/GPU attempts:** {len(model_records)} (includes API retries, orchestration failures, and combined ceiling TTS+ASR rows; plus {len(local_records)} deterministic local FFmpeg rows)",
+        f"- **Total logged non-local AI/GPU attempts:** {len(model_records)} (includes API retries, orchestration failures, and historical combined ceiling TTS+ASR rows; plus {len(local_records)} deterministic local FFmpeg rows)",
         f"- **Total GPU inference minutes (Kaggle T4):** {total_gpu_min:.2f} min (plus {orch_min:.2f} min failed Kaggle batch setup/orchestration overhead)",
         f"- **Actual out-of-pocket spend:** `${total_actual:.4f}` (100% free tier)",
         f"- **List-price equivalent (open/free stack):** `${total_list:.4f}`",
         "",
         "## Per-Stage AI Model Breakdown (Excludes Local FFmpeg)",
         "",
-        "| Stage | Attempts (OK / Fail) | p50 Latency (s) | p95 Latency (s) | GPU Inference (min) | Actual USD | List-Price Equiv USD |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "> `p50` / `p95` latency is computed strictly over **`status == \"ok\"` timed rows** (sample count `n` shown explicitly) so fast OOMs or failed Kaggle kernel crashes never skew inference timing. Failed/orchestration wall-clock time is reported separately.",
+        "",
+        "| Stage | Attempts (OK / Fail) | OK Timed (`n`) | OK p50 Latency (s) | OK p95 Latency (s) | GPU Inference (min) | Failed / Orch Wall (min) | Actual USD | List-Price Equiv USD |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
     for stage in sorted(by_stage.keys()):
         items = by_stage[stage]
-        ok_n = sum(1 for i in items if i.get("status") == "ok")
-        fail_n = len(items) - ok_n
-        lat_s = [float(i.get("latency_ms", 0)) / 1000.0 for i in items if float(i.get("latency_ms") or 0) > 0]
-        p50 = statistics.median(lat_s) if lat_s else 0.0
-        p95 = _percentile(lat_s, 95)
+        ok_items = [i for i in items if i.get("status") == "ok"]
+        fail_items = [i for i in items if i.get("status") != "ok"]
+        ok_lat_s = [float(i.get("latency_ms") or 0) / 1000.0 for i in ok_items if (i.get("latency_ms") or 0) > 0]
+        p50 = statistics.median(ok_lat_s) if ok_lat_s else 0.0
+        p95 = _percentile(ok_lat_s, 95)
         gpu_m = sum(float(i.get("gpu_s") or 0.0) / 60.0 for i in items)
+        fail_wall_m = sum(float(i.get("latency_ms") or 0.0) / 60000.0 for i in fail_items if (i.get("latency_ms") or 0) > 0)
         act = sum(float(i.get("cost_usd") or 0.0) for i in items)
         lst = sum(float(i.get("list_usd") or 0.0) for i in items)
         lines.append(
-            f"| `{stage}` | {len(items)} ({ok_n} / {fail_n}) | {p50:.2f} | {p95:.2f} | {gpu_m:.2f} | ${act:.4f} | ${lst:.4f} |"
+            f"| `{stage}` | {len(items)} ({len(ok_items)} / {len(fail_items)}) | {len(ok_lat_s)} | {p50:.2f} | {p95:.2f} | {gpu_m:.2f} | {fail_wall_m:.2f} | ${act:.4f} | ${lst:.4f} |"
         )
 
     lines.extend(
         [
             "",
-            f"*Deterministic local FFmpeg renders logged separately:* `{len(local_records)}` rows (`$0.0000`, `0.00` GPU min).",
+            "## Deterministic Local FFmpeg & Assembly Breakdown",
             "",
-            "## Rate Card & Assumptions",
+            "| Stage | Logged Runs | Timed (`n`) | p50 Latency (s) | p95 Latency (s) | Total Wall (min) | Actual USD |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for stage in sorted(local_by_stage.keys()):
+        items = local_by_stage[stage]
+        lat_s = [float(i.get("latency_ms") or 0) / 1000.0 for i in items if (i.get("latency_ms") or 0) > 0]
+        p50 = statistics.median(lat_s) if lat_s else 0.0
+        p95 = _percentile(lat_s, 95)
+        tot_m = sum(lat_s) / 60.0
+        lines.append(f"| `{stage}` | {len(items)} | {len(lat_s)} | {p50:.2f} | {p95:.2f} | {tot_m:.2f} | $0.0000 |")
+
+    lines.extend(
+        [
             "",
-            f"- **Cloudflare Workers AI (`flux-2-klein-4b`):** `${RATE_CARD['cloudflare_flux2_klein_4b_per_512_tile']}` per 512x512 output tile (10,000 free Neurons/day).",
-            f"- **Google AI Studio (`Gemini Flash` / `Gemini TTS`):** Free tier (`$0.00`); list equivalent `${RATE_CARD['gemini_tts_per_1k_chars']}/1k chars` (TTS) and `${RATE_CARD['gemini_flash_per_1k_input_tokens']}/${RATE_CARD['gemini_flash_per_1k_output_tokens']}` per 1k in/out tokens.",
-            f"- **Kaggle GPU (NVIDIA T4):** Free weekly quota (`$0.00`); list equivalent benchmarked against GCP on-demand T4 (`${RATE_CARD['cloud_t4_per_gpu_hour']}/GPU-hour`).",
-            f"- **Frontier Comparison (Unmeasured Estimate Only):** No paid commercial frontier video API key was available; published commercial video API pricing (~`${RATE_CARD['frontier_video_per_second_est']}/s`) implies ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}` for 30s of commercial video (or ~`${13.5 * RATE_CARD['frontier_video_per_second_est']:.2f}` for the 13.5s of Wan 2.2 clips we generated) vs. `${total_list:.4f}` list equivalent (`$0.00` actual) for this entire project.",
+            "## Observed Free-Tier Limits & Constraints (Measured During Build)",
+            "",
+            "- **Google AI Studio (`Gemini 3.8 Flash TTS` / `Flash-Lite TTS`):** Free tier enforces **3 RPM** and **10 RPD** on `gemini-3.8-flash-tts` (`F02`); `gemini-3.8-flash-lite` and `gemini-2.5-flash` returned `404 NOT_FOUND` on `v1beta` (`F09`), while `gemini-3.5-flash-lite` handled ASR cleanly.",
+            "- **Cloudflare Workers AI (`@cf/black-forest-labs/flux-2-klein-4b`):** **10,000 free Neurons/day** (~50–170 images/day depending on size/ref tiles); portrait prompts encounter stochastic `code: 3030` false positives mitigated via prime-offset seed retries (`E02`).",
+            "- **Kaggle GPU (`NVIDIA Tesla T4`):** ~30 free GPU hours/week, **14.56 GiB VRAM** ceiling (requiring `enable_sequential_cpu_offload()` for Wan 2.2 at `2.52 GiB` peak, `E06`), Python `3.13.16` runtime (`F05`), and ~1–2 min session/download setup overhead per kernel push.",
+            "",
+            "## Rate Card, Sources & Accounting Notes",
+            "",
+            f"- **Cloudflare Workers AI (`flux-2-klein-4b`):** `${RATE_CARD['cloudflare_flux2_klein_4b_per_512_tile']}` per 512x512 output tile (~`$0.00115`/1024px image; 10,000 free Neurons/day). Source: [Cloudflare Workers AI Pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) (checked `{RATE_CARD_DATE}`).",
+            f"- **Google AI Studio (`Gemini Flash` / `Gemini TTS`):** Free tier (`$0.00`); conservative list equivalent `${RATE_CARD['gemini_tts_per_1k_chars']}/1k chars` (TTS) and `${RATE_CARD['gemini_flash_per_1k_input_tokens']}/${RATE_CARD['gemini_flash_per_1k_output_tokens']}` per 1k in/out tokens. Source: [Google Gemini API Pricing](https://ai.google.dev/gemini-api/docs/pricing) & [Cloud TTS Pricing](https://cloud.google.com/text-to-speech/pricing) (checked `{RATE_CARD_DATE}`).",
+            f"- **Kaggle GPU (NVIDIA T4):** Free weekly quota (`$0.00`); list equivalent benchmarked against GCP on-demand T4 (`${RATE_CARD['cloud_t4_per_gpu_hour']}/GPU-hour`). Source: [Google Cloud Compute Engine GPU Pricing](https://cloud.google.com/compute/gpus-pricing) (checked `{RATE_CARD_DATE}`).",
+            f"- **Matched-Scope Frontier Video Comparison (Unmeasured Estimate Only):** No paid commercial frontier video API key was available. At published commercial video API rates (~`${RATE_CARD['frontier_video_per_second_est']}/s`, e.g., [Google Vertex AI Veo / Gemini Video Pricing](https://cloud.google.com/vertex-ai/generative-ai/pricing), checked `{RATE_CARD_DATE}`), generating the same **13.5s** of raw video clips (`4 × 3.375s` Wan shots, including cut `s08`) would cost ~`${13.5 * RATE_CARD['frontier_video_per_second_est']:.2f}` vs. **`${shots_list:.4f}`** T4 list-price equivalent (`$0.00` actual) for our `shots` stage (or ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}` for 30s of commercial video vs. `${total_list:.4f}` list equivalent for this entire project).",
+            "- **Historical `runs.jsonl` Accounting Caveat:** In historical `E10` (`r20261126T071409Z-0a1994`), 3 of 4 `ceiling_tts` rows reused WAVs synthesized 10 min earlier during failed-ASR runs (`F09`) while logging combined TTS/ASR metadata and `$0.00` ASR token list price; `pipeline/cli.py` now logs `ceiling_tts` and `ceiling_asr` as separate physical calls with ASR `usage_metadata` for all future runs (existing `runs.jsonl` history is strictly append-only and never rewritten).",
             "",
         ]
     )

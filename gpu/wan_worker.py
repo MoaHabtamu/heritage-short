@@ -34,6 +34,9 @@ os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
 CLOUD_T4_USD_PER_HOUR = 0.35
+WAN_MODEL_REVISION = os.environ.get("WAN_MODEL_REVISION", "main")
+WAN_NEGATIVE_PROMPT = "flicker, morphing, distorted face, extra fingers, text, watermark"
+WAN_GUIDANCE_SCALE = 5.0
 
 
 def _ensure_deps() -> None:
@@ -60,12 +63,12 @@ def _ensure_deps() -> None:
                 "install",
                 "-q",
                 "-U",
-                "diffusers>=0.35.0",
-                "transformers>=4.49.0",
-                "accelerate>=1.3.0",
-                "ftfy",
-                "imageio[ffmpeg]",
-                "sentencepiece",
+                "diffusers>=0.35.0,<0.37.0",
+                "transformers>=4.49.0,<4.57.0",
+                "accelerate>=1.3.0,<1.7.0",
+                "ftfy>=6.2.0,<7.0",
+                "imageio[ffmpeg]>=2.34.0,<2.38",
+                "sentencepiece>=0.2.0,<0.3",
             ],
             check=True,
         )
@@ -137,23 +140,30 @@ def _run_jobs(
     log_path: Path,
 ) -> int:
     import gc
+    import importlib.metadata as _imeta
     import torch
     from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
     from diffusers.utils import export_to_video, load_image
 
     model_id = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    runtime_versions = {
+        "torch": getattr(torch, "__version__", "unknown"),
+        "diffusers": _imeta.version("diffusers"),
+        "transformers": _imeta.version("transformers"),
+        "revision": WAN_MODEL_REVISION,
+    }
 
     # T4 (14.56 GiB, sm_75) lacks native bf16: keep VAE in fp32 and DiT in fp16 with
     # tiled/sliced VAE + sequential CPU offload (proven in E06: 2.52 GiB peak vs 14.39 GiB OOM).
-    vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
-    pipe = WanImageToVideoPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.float16)
+    vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", revision=WAN_MODEL_REVISION, torch_dtype=torch.float32)
+    pipe = WanImageToVideoPipeline.from_pretrained(model_id, vae=vae, revision=WAN_MODEL_REVISION, torch_dtype=torch.float16)
     pipe.vae.enable_tiling()
     pipe.vae.enable_slicing()
     if hasattr(pipe, "enable_attention_slicing"):
         pipe.enable_attention_slicing("max")
     pipe.enable_sequential_cpu_offload()
-    using_seq_offload = True
+    offload_mode = "sequential_cpu_offload"
 
     succeeded = 0
     for job in jobs:
@@ -185,12 +195,12 @@ def _run_jobs(
                     out = pipe(
                         image=image,
                         prompt=job["prompt"],
-                        negative_prompt="flicker, morphing, distorted face, extra fingers, text, watermark",
+                        negative_prompt=WAN_NEGATIVE_PROMPT,
                         height=height,
                         width=width,
                         num_frames=num_frames,
                         num_inference_steps=steps,
-                        guidance_scale=5.0,
+                        guidance_scale=WAN_GUIDANCE_SCALE,
                         generator=gen,
                     )
                 frames = out.frames[0]
@@ -203,13 +213,6 @@ def _run_jobs(
             except Exception as exc:
                 status = "error"
                 err = str(exc)
-                # If T4 hits VRAM OOM under whole-model offload, switch to sequential layer offload for retry
-                if "out of memory" in err.lower() and not using_seq_offload:
-                    gc.collect()
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                    pipe.enable_sequential_cpu_offload()
-                    using_seq_offload = True
 
             gpu_s = time.perf_counter() - t0
             if torch.cuda.is_available():
@@ -225,7 +228,17 @@ def _run_jobs(
                 "model": model_id,
                 "executor": "kaggle",
                 "gpu": gpu_name,
-                "params": {"size": [width, height], "frames": num_frames, "steps": steps, "prompt": job["prompt"]},
+                "params": {
+                    "size": [width, height],
+                    "frames": num_frames,
+                    "steps": steps,
+                    "fps": fps,
+                    "guidance_scale": WAN_GUIDANCE_SCALE,
+                    "offload": offload_mode,
+                    "prompt": job["prompt"],
+                    "negative_prompt": WAN_NEGATIVE_PROMPT,
+                    "runtime_versions": runtime_versions,
+                },
                 "seed": seed,
                 "input_key": job["cache_key"],
                 "attempt": attempt,
@@ -238,6 +251,7 @@ def _run_jobs(
                 "cost_usd": 0.0,
                 "list_usd": round((gpu_s / 3600.0) * CLOUD_T4_USD_PER_HOUR, 6),
                 "outputs": [{"path": str(out_path.name)}] if status == "ok" else [],
+                "git_sha": job.get("git_sha"),
                 "host": "kaggle-t4",
             }
             with log_path.open("a", encoding="utf-8") as f:

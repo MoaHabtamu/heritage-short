@@ -1,0 +1,67 @@
+{
+  "run_id": "r20261126T144835Z-3e3f26",
+  "storyboard_revision": 4,
+  "target_duration_s": 88.9,
+  "models_comment": "AI-Generated Short | Keyframes: @cf/black-forest-labs/flux-2-klein-4b:ref_conditioned, @cf/black-forest-labs/flux-2-klein-4b:text_only | Motion: kenburns, wan | Music: ACE-Step/ACE-Step-1.5 | Narration: gemini-3.8-flash-lite-tts, gemini-3.8-flash-tts",
+  "assemble_wall_ms": 160312,
+  "mix": {
+    "pass1": {
+      "input_i": -17.67,
+      "input_tp": -3.7,
+      "input_lra": 5.2,
+      "input_thresh": -28.53,
+      "target_offset": 0.49
+    },
+    "master": {
+      "input_i": -14.23,
+      "input_tp": -1.49,
+      "input_lra": 4.9,
+      "input_thresh": -24.97,
+      "target_offset": 0.32
+    }
+  },
+  "exports": {
+    "v916": {
+      "path": "outputs/film/heritage_9x16.mp4",
+      "sha256": "a80436ac70a4f2e2aaf7b60b4fff012dbca31ae1708e3d11cadfd031cb1726e9",
+      "duration_s": 88.88,
+      "size": "1080x1920",
+      "aac_lufs": -14.25,
+      "aac_true_peak_db": -1.27,
+      "aac_lra": 4.9,
+      "narrative_freeze_s": 0,
+      "all_freezes": [
+        {
+          "start_s": 86.54,
+          "duration_s": 1.96
+        }
+      ],
+      "silence_events": 0,
+      "silence_total_s": 0,
+      "pix_fmt": "yuv420p",
+      "color_range": "tv",
+      "color_space": "bt709"
+    },
+    "h169": {
+      "path": "outputs/film/heritage_16x9.mp4",
+      "sha256": "b9fb6841399cfe86dd0e1bee428c7f3c1b7f6e42240d3585afab7c41be4381b9",
+      "duration_s": 88.88,
+      "size": "1920x1080",
+      "aac_lufs": -14.25,
+      "aac_true_peak_db": -1.27,
+      "aac_lra": 4.9,
+      "narrative_freeze_s": 0,
+      "all_freezes": [
+        {
+          "start_s": 86.54,
+          "duration_s": 1.96
+        }
+      ],
+      "silence_events": 0,
+      "silence_total_s": 0,
+      "pix_fmt": "yuv420p",
+      "color_range": "tv",
+      "color_space": "bt709"
+    }
+  }
+}

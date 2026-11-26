@@ -44,7 +44,7 @@ def _classify_gemini_error(exc: Exception) -> Exception:
         )
     ) or re.search(r"\b(?:http|status|code|error)\D*(?:400|401|403|404)\b", lower):
         return PermanentError(msg)
-    if "quota" in lower and any(
+    if ("quota" in lower or "generaterequestsperday" in lower) and any(
         k in lower for k in ("per day", "per_day", "perday", "rpd", "daily")
     ):
         return PermanentError(f"Daily quota exhausted: {msg}")
@@ -162,17 +162,22 @@ def generate_tts_wav(
     def _attempt(_n: int) -> dict[str, Any]:
         t0 = time.perf_counter()
         contents, config = _build_request(use_speech_meta=True, use_lang_code=True)
+        compat_retries: list[dict[str, Any]] = []
         try:
             resp = client.models.generate_content(model=model_id, contents=contents, config=config)
         except Exception as exc:
+            first_ms = int((time.perf_counter() - t0) * 1000)
             classified = _classify_gemini_error(exc)
             # If model rejects speech_metadata or language_code (400 INVALID_ARGUMENT), retry once cleanly without them
             if isinstance(classified, PermanentError) and (
                 "invalid_argument" in str(exc).lower() or getattr(exc, "code", None) == 400
             ):
+                compat_retries.append({"error": str(exc), "latency_ms": first_ms, "mode": "speech_metadata+lang_code"})
+                t_fb = time.perf_counter()
                 try:
                     fb_contents, fb_config = _build_request(use_speech_meta=False, use_lang_code=False)
                     resp = client.models.generate_content(model=model_id, contents=fb_contents, config=fb_config)
+                    t0 = t_fb
                 except Exception as exc2:
                     raise _classify_gemini_error(exc2) from exc2
             else:
@@ -218,6 +223,7 @@ def generate_tts_wav(
             "model": model_id,
             "latency_ms": latency_ms,
             "mime_type": mime_type,
+            "compat_retries": compat_retries,
             "units": {
                 "chars": len(text),
                 "input_tokens": getattr(usage, "prompt_token_count", 0) if usage else 0,
@@ -285,6 +291,14 @@ def transcribe_audio(
         except Exception as exc:
             raise _classify_gemini_error(exc) from exc
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        return (resp.text or "").strip(), {"model": model_id, "latency_ms": latency_ms}
+        usage = getattr(resp, "usage_metadata", None)
+        return (resp.text or "").strip(), {
+            "model": model_id,
+            "latency_ms": latency_ms,
+            "units": {
+                "input_tokens": getattr(usage, "prompt_token_count", 0) or 0,
+                "output_tokens": getattr(usage, "candidates_token_count", 0) or 0,
+            },
+        }
 
     return call_with_retry(_attempt, max_attempts=3)

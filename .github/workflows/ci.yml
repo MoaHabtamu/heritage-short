@@ -33,3 +33,25 @@ jobs:
 
       - name: Secret scan
         run: make check-secrets
+
+      - name: Clean-clone offline rebuild verification (no credentials)
+        env:
+          GEMINI_API_KEY: ""
+          CF_ACCOUNT_ID: ""
+          CF_API_TOKEN: ""
+          KAGGLE_USERNAME: ""
+          KAGGLE_KEY: ""
+          KAGGLE_API_TOKEN: ""
+        run: |
+          if [ -f storyboard.json ] && [ -f outputs/manifest.json ]; then
+            PLAN_OUT="$(make plan)"
+            echo "$PLAN_OUT"
+            echo "$PLAN_OUT" | grep -q "Summary: 28 HIT, 0 MISS, 0 FALLBACK"
+            PRE_AI="$(uv run python -c "import json; print(sum(1 for ln in open('runs.jsonl') if ln.strip() and json.loads(ln).get('provider') != 'local-ffmpeg'))")"
+            make film OFFLINE=1
+            POST_AI="$(uv run python -c "import json; print(sum(1 for ln in open('runs.jsonl') if ln.strip() and json.loads(ln).get('provider') != 'local-ffmpeg'))")"
+            test "$PRE_AI" -eq "$POST_AI"
+            test -f outputs/film/qc_report.json
+            ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 outputs/film/heritage_9x16.mp4
+            ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 outputs/film/heritage_16x9.mp4
+          fi

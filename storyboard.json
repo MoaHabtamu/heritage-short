@@ -107,6 +107,13 @@
       "fictional": false,
       "description": "Young Ethiopian man in his early 20s with neat short curly hair, framed gently from behind or in three-quarter profile",
       "consent_ref": "ETHICS.md#consent-02"
+    },
+    {
+      "id": "family_group",
+      "name": "Mother, Two Older Sisters & Older Brother",
+      "fictional": false,
+      "description": "East African Ethiopian mother in a white cotton netela shawl, two teenage Ethiopian older sisters with braided black hair, and teenage Ethiopian older brother (depicted in group scenes s01, s03, s06, s09 via scene-anchored prompts)",
+      "consent_ref": "ETHICS.md#consent-03"
     }
   ],
   "locations": [

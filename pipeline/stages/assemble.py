@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
-from pipeline.cache import Manifest, canonical_hash, file_sha256, key_for_narration
+from pipeline.cache import (
+    Manifest,
+    canonical_hash,
+    file_sha256,
+    key_for_narration,
+    key_for_shot_motion,
+    selected_keyframe_path,
+)
 from pipeline.contract import ROOT_DIR
 from pipeline.measure import probe_media
 from pipeline.providers.ffmpeg import (
@@ -17,14 +28,100 @@ from pipeline.providers.ffmpeg import (
     render_radio_cut,
     render_video_segment,
 )
+from pipeline.runlog import RunLogger
+
+
+def _detect_media_anomalies(mp4_path: Path, end_card_start_s: float) -> dict[str, Any]:
+    """Run deterministic FFmpeg freezedetect and silencedetect QC on an exported MP4."""
+    freeze_proc = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-i",
+            str(mp4_path),
+            "-vf",
+            "freezedetect=n=-60dB:d=1.0",
+            "-an",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    freezes: list[dict[str, float]] = []
+    cur_start: float | None = None
+    for ln in freeze_proc.stderr.splitlines():
+        m_st = re.search(r"freeze_start:\s*([0-9.]+)", ln)
+        if m_st:
+            cur_start = float(m_st.group(1))
+        m_dur = re.search(r"freeze_duration:\s*([0-9.]+)", ln)
+        if m_dur and cur_start is not None:
+            freezes.append({"start_s": round(cur_start, 2), "duration_s": round(float(m_dur.group(1)), 2)})
+            cur_start = None
+    narrative_freeze_s = round(
+        sum(f["duration_s"] for f in freezes if f["start_s"] < end_card_start_s - 0.1), 2
+    )
+
+    sil_proc = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-i",
+            str(mp4_path),
+            "-af",
+            "silencedetect=n=-50dB:d=1.5",
+            "-vn",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    silences = [round(float(x), 2) for x in re.findall(r"silence_duration:\s*([0-9.]+)", sil_proc.stderr)]
+
+    stream_proc = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=pix_fmt,color_range,color_space",
+            "-of",
+            "json",
+            str(mp4_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    vstream: dict[str, Any] = {}
+    if stream_proc.returncode == 0 and stream_proc.stdout.strip():
+        streams = json.loads(stream_proc.stdout).get("streams") or []
+        if streams:
+            vstream = streams[0]
+
+    return {
+        "narrative_freeze_s": narrative_freeze_s,
+        "all_freezes": freezes,
+        "silence_events": len(silences),
+        "silence_total_s": round(sum(silences), 2),
+        "pix_fmt": vstream.get("pix_fmt"),
+        "color_range": vstream.get("color_range"),
+        "color_space": vstream.get("color_space"),
+    }
 
 
 def _compute_timeline(
     sb: dict[str, Any],
     manifest: Manifest,
     base_dir: Path,
+    *,
+    require_narration: bool = False,
 ) -> tuple[list[dict[str, Any]], float]:
-    """Build exact shot timeline using verified current narration WAV durations when available."""
+    """Build exact shot timeline using verified current narration WAV durations."""
     pre_default = float(sb["defaults"]["narration"].get("pre_pad_s", 0.35))
     post_default = float(sb["defaults"]["narration"].get("post_pad_s", 0.45))
 
@@ -45,6 +142,11 @@ def _compute_timeline(
                 if p.exists():
                     wav_path = p
                     wav_dur = probe_media(p)["duration_s"]
+            if require_narration and wav_path is None:
+                raise RuntimeError(
+                    f"Missing or stale cached narration WAV for {sid} (expected key={ckey}). "
+                    "Run `make stage STAGE=narration` or `make film` before assembling."
+                )
 
         slot_dur = max(float(shot["duration_s"]), (lead_in + wav_dur + post_default) if wav_dur > 0 else 0.0)
         timings.append(
@@ -164,11 +266,14 @@ def run_assemble(
     music_wav: Path,
     *,
     run_id: str,
+    logger: RunLogger | None = None,
     base_dir: Path = ROOT_DIR,
     enforce_bounds: bool = True,
+    verify_inputs: bool = True,
 ) -> dict[str, Any]:
-    """Build cached per-aspect shot segments, master audio, subtitles, end card, and both MP4s."""
-    timings, total_s = _compute_timeline(sb, manifest, base_dir)
+    """Build cached per-aspect shot segments, master audio, subtitles, end card, QC report, and both MP4s."""
+    t_start = time.perf_counter()
+    timings, total_s = _compute_timeline(sb, manifest, base_dir, require_narration=verify_inputs)
     if enforce_bounds and not (60.0 <= total_s <= 90.0):
         stretched = [
             f"{t['shot_id']} ({t['duration_s']:.1f}s vs planned {t['shot']['duration_s']}s)"
@@ -179,6 +284,26 @@ def run_assemble(
             f"Assembled runtime {total_s:.2f}s violates the hard 60-90s constraint. "
             f"Stretched shots: {', '.join(stretched) or 'none'}. Trim narration or shot durations."
         )
+
+    # Verify shot manifest entries match current storyboard + selected keyframes (prevent stale assembly)
+    if verify_inputs:
+        for item in timings:
+            shot = item["shot"]
+            sid = item["shot_id"]
+            shot_entry = manifest.get("shots", sid)
+            if not shot_entry or not shot_entry.get("files"):
+                raise RuntimeError(f"Missing rendered shot clip for {sid} in manifest")
+            kf_path = selected_keyframe_path(manifest, shot, base_dir=base_dir)
+            if kf_path is None:
+                raise RuntimeError(f"Missing selected keyframe for {sid} in manifest")
+            eff_engine = str(shot_entry.get("engine") or shot["motion"]["mode"])
+            expected_shot_key = key_for_shot_motion(sb, shot, kf_path, effective_engine=eff_engine)
+            if not manifest.is_hit("shots", sid, expected_shot_key):
+                raise RuntimeError(
+                    f"Stale shot clip for {sid} in manifest (have key={shot_entry.get('cache_key')}, "
+                    f"expected key={expected_shot_key} for engine={eff_engine}). "
+                    "Run `make stage STAGE=shots` or `make film` before assembling."
+                )
 
     # 1. Master audio once (shared identically by both aspect ratios)
     master_wav = base_dir / "outputs" / "tmp" / "final_master_48k.wav"
@@ -295,12 +420,63 @@ def run_assemble(
                 "true_peak_db": round(result["aac_loudness"]["input_tp"], 2),
             },
         )
+        end_card_start_s = total_s - float(ec["duration_s"])
+        qc_anomalies = _detect_media_anomalies(out_mp4, end_card_start_s=end_card_start_s)
         exports_report[aspect_id] = {
-            "path": str(out_mp4),
+            "path": str(out_mp4.relative_to(base_dir)) if out_mp4.is_relative_to(base_dir) else str(out_mp4),
+            "sha256": file_sha256(out_mp4),
             "duration_s": round(result["probe"]["duration_s"], 2),
             "size": f"{result['probe']['width']}x{result['probe']['height']}",
             "aac_lufs": round(result["aac_loudness"]["input_i"], 2),
             "aac_true_peak_db": round(result["aac_loudness"]["input_tp"], 2),
+            "aac_lra": round(result["aac_loudness"]["input_lra"], 2),
+            **qc_anomalies,
         }
 
-    return {"mix": mix_stats, "exports": exports_report}
+    wall_ms = int((time.perf_counter() - t_start) * 1000)
+    qc_payload = {
+        "run_id": run_id,
+        "storyboard_revision": sb["meta"].get("revision"),
+        "target_duration_s": sb["meta"].get("target_duration_s"),
+        "models_comment": models_used,
+        "assemble_wall_ms": wall_ms,
+        "mix": mix_stats,
+        "exports": exports_report,
+    }
+    qc_path = base_dir / "outputs" / "film" / "qc_report.json"
+    qc_path.parent.mkdir(parents=True, exist_ok=True)
+    qc_path.write_text(json.dumps(qc_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    if logger is not None:
+        logger.log(
+            stage="assemble",
+            shot_id="film",
+            provider="local-ffmpeg",
+            model="ffmpeg:assemble_dual_aspect",
+            executor="local",
+            params={"exports": sorted(exports_report.keys()), "fps": fps},
+            seed=None,
+            input_key=canonical_hash(
+                {k: v["sha256"] for k, v in sorted(exports_report.items())}
+            ),
+            attempt=1,
+            status="ok",
+            latency_ms=wall_ms,
+            cost_usd=0.0,
+            list_usd=0.0,
+            outputs=[{"path": v["path"]} for v in exports_report.values()] + [{"path": str(qc_path)}],
+            extra={
+                "qc_summary": {
+                    k: {
+                        "duration_s": v["duration_s"],
+                        "aac_lufs": v["aac_lufs"],
+                        "aac_true_peak_db": v["aac_true_peak_db"],
+                        "narrative_freeze_s": v["narrative_freeze_s"],
+                        "silence_events": v["silence_events"],
+                    }
+                    for k, v in exports_report.items()
+                }
+            },
+        )
+
+    return {"mix": mix_stats, "exports": exports_report, "qc_report": str(qc_path)}

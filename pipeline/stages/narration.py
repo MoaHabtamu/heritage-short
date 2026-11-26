@@ -290,6 +290,21 @@ def run_narration(
                     )
                 else:
                     raise
+            for c_idx, cretry in enumerate(meta.get("compat_retries") or [], start=1):
+                logger.log(
+                    stage="narration",
+                    shot_id=sid,
+                    provider="google-ai-studio",
+                    model=meta["model"],
+                    executor="api",
+                    params={"voice": params["voice"], "language": params["language"], "compat_mode": cretry.get("mode")},
+                    seed=None,
+                    input_key=ckey,
+                    attempt=c_idx,
+                    status="compat_retry",
+                    latency_ms=cretry.get("latency_ms"),
+                    error=cretry.get("error"),
+                )
             dur = probe_media(wav_path)["duration_s"]
             manifest.record(
                 "narration",

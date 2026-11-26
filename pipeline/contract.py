@@ -145,13 +145,20 @@ def validate_storyboard(
     errors: list[str] = []
     base_dir = storyboard_path.resolve().parent
 
-    # Unique IDs
+    # Unique IDs & consent_ref anchor verification against ETHICS.md when present
+    ethics_path = base_dir / "ETHICS.md"
+    ethics_text = ethics_path.read_text(encoding="utf-8") if ethics_path.exists() else None
     char_map: dict[str, dict[str, Any]] = {}
     for ch in sb["characters"]:
         cid = ch["id"]
         if cid in char_map:
             errors.append(f"Duplicate character id: {cid}")
         char_map[cid] = ch
+        cref = str(ch.get("consent_ref", "")).strip()
+        if ethics_text is not None and "#" in cref:
+            ref_file, anchor = cref.split("#", 1)
+            if ref_file == "ETHICS.md" and anchor and f"`{anchor}`" not in ethics_text and anchor not in ethics_text:
+                errors.append(f"Character '{cid}' consent_ref '{cref}' not found in ETHICS.md")
         if check_files and ch.get("golden_ref"):
             ref_path = base_dir / ch["golden_ref"]
             if not ref_path.exists():

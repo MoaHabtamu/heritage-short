@@ -92,14 +92,33 @@ def git_is_dirty(base_dir: Path = ROOT_DIR) -> bool:
         return False
 
 
+def _rel_output_path(raw_path: str, base_dir: Path = ROOT_DIR) -> str:
+    try:
+        p = Path(raw_path)
+        if p.is_absolute():
+            return p.resolve().relative_to(base_dir.resolve()).as_posix()
+    except Exception:
+        pass
+    return raw_path
+
+
 class RunLogger:
     """Writes strictly one JSON line per actual model call / attempt."""
 
-    def __init__(self, path: Path = DEFAULT_RUNS_PATH, run_id: str | None = None) -> None:
+    def __init__(
+        self,
+        path: Path = DEFAULT_RUNS_PATH,
+        run_id: str | None = None,
+        *,
+        experiment_id: str | None = None,
+        base_dir: Path = ROOT_DIR,
+    ) -> None:
         self.path = path
         self.run_id = run_id or new_run_id()
-        self._git_sha = git_sha()
-        self._git_dirty = git_is_dirty()
+        self.base_dir = base_dir
+        self._default_experiment_id = experiment_id or os.environ.get("HERITAGE_EXPERIMENT_ID") or None
+        self._git_sha = git_sha(base_dir)
+        self._git_dirty = git_is_dirty(base_dir)
         self._host = os.environ.get("HERITAGE_HOST", socket.gethostname())
 
     def log(
@@ -115,7 +134,7 @@ class RunLogger:
         input_key: str,
         attempt: int,
         status: str,
-        latency_ms: int,
+        latency_ms: int | None,
         cost_usd: float = 0.0,
         list_usd: float | None = None,
         gpu_s: float | None = None,
@@ -126,13 +145,20 @@ class RunLogger:
         experiment_id: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        norm_outputs: list[dict[str, str]] = []
+        for item in outputs or []:
+            if isinstance(item, dict) and "path" in item:
+                norm_outputs.append({**item, "path": _rel_output_path(str(item["path"]), self.base_dir)})
+            else:
+                norm_outputs.append(item)
+
         record: dict[str, Any] = {
             "ts": datetime.now(timezone.utc).isoformat(),
             "run_id": self.run_id,
             "call_id": call_id or new_call_id(),
             "stage": stage,
             "shot_id": shot_id,
-            "experiment_id": experiment_id,
+            "experiment_id": experiment_id if experiment_id is not None else self._default_experiment_id,
             "provider": provider,
             "model": model,
             "executor": executor,
@@ -142,12 +168,12 @@ class RunLogger:
             "attempt": attempt,
             "status": status,
             "error": redact_text(error),
-            "latency_ms": int(latency_ms),
+            "latency_ms": int(latency_ms) if latency_ms is not None else None,
             "gpu_s": round(gpu_s, 3) if gpu_s is not None else None,
             "units": units or {},
             "cost_usd": round(float(cost_usd), 6),
             "list_usd": round(float(list_usd), 6) if list_usd is not None else None,
-            "outputs": outputs or [],
+            "outputs": norm_outputs,
             "git_sha": self._git_sha,
             "git_dirty": self._git_dirty,
             "host": self._host,
@@ -176,11 +202,19 @@ def read_runs(path: Path = DEFAULT_RUNS_PATH) -> list[dict[str, Any]]:
     return records
 
 
-def merge_external_runs(external_jsonl: Path, target_jsonl: Path = DEFAULT_RUNS_PATH) -> int:
-    """Merge GPU worker logs into runs.jsonl, deduplicating by call_id."""
+def merge_external_runs(
+    external_jsonl: Path,
+    target_jsonl: Path = DEFAULT_RUNS_PATH,
+    *,
+    base_dir: Path = ROOT_DIR,
+) -> int:
+    """Merge GPU worker logs into runs.jsonl, deduplicating by call_id and stamping git provenance."""
     if not external_jsonl.exists():
         return 0
     existing_ids = {r.get("call_id") for r in read_runs(target_jsonl) if r.get("call_id")}
+    cur_sha = git_sha(base_dir)
+    cur_dirty = git_is_dirty(base_dir)
+    cur_exp = os.environ.get("HERITAGE_EXPERIMENT_ID") or None
     added = 0
     target_jsonl.parent.mkdir(parents=True, exist_ok=True)
     with target_jsonl.open("a", encoding="utf-8") as out:
@@ -188,7 +222,12 @@ def merge_external_runs(external_jsonl: Path, target_jsonl: Path = DEFAULT_RUNS_
             cid = rec.get("call_id")
             if cid and cid in existing_ids:
                 continue
-            out.write(json.dumps(sanitize_obj(rec), ensure_ascii=False) + "\n")
+            enriched = dict(rec)
+            enriched.setdefault("git_sha", cur_sha)
+            enriched.setdefault("git_dirty", cur_dirty)
+            if "experiment_id" not in enriched:
+                enriched["experiment_id"] = cur_exp
+            out.write(json.dumps(sanitize_obj(enriched), ensure_ascii=False) + "\n")
             if cid:
                 existing_ids.add(cid)
             added += 1

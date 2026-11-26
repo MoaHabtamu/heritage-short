@@ -59,7 +59,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ### `F05` — ACE-Step 1.5 Rejected by `pip install -e` on Kaggle's Python 3.13 Image
 - **Timestamp (EAT):** 2026-11-26 02:11 EAT
-- **Run ID:** `moahabtamu/heritage-short-acestep-batch` (Kaggle `KernelWorkerStatus.ERROR`)
+- **Run / Call IDs:** `r20261125T231126Z-c021f7` / `c-230b9c8f` (`moahabtamu/heritage-short-acestep-batch`, Kaggle `KernelWorkerStatus.ERROR`)
 - **Stage / Provider:** `music` / `kaggle` (`ACE-Step/ACE-Step-1.5`)
 - **Symptom / Error:** `ERROR: Package 'ace-step' requires a different Python: 3.13.16 not in '<3.13,>=3.11'` during `pip install --no-deps -e /kaggle/tmp/ACE-Step-1.5`.
 - **Root Cause:** Kaggle's current GPU runtime ships Python 3.13.16, while upstream `ACE-Step-1.5/pyproject.toml` caps `requires-python = "<3.13,>=3.11"`.
@@ -79,14 +79,14 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ---
 
-### `F07` — ACE-Step 1.5 `ResidualFSQ` Meta-Tensor Crash Under Kaggle's `transformers 5.x`
-- **Timestamp (EAT):** 2026-11-26 02:25 EAT
-- **Run ID:** `moahabtamu/heritage-short-acestep-batch` (Kaggle `KernelWorkerStatus.ERROR` after downloading `acestep-v15-turbo`)
+### `F07` — ACE-Step 1.5 `ResidualFSQ` Meta-Tensor Crash & Follow-Up API Retry Under Kaggle's `transformers 5.x`
+- **Timestamp (EAT):** 2026-11-26 02:22–02:54 EAT
+- **Run / Call IDs:** `r20261125T232217Z-9b02e9` / `c-39efb751` (`ResidualFSQ` meta-tensor crash) and `r20261125T235126Z-3a7969` / `c-b5a42dc6` (3rd Kaggle kernel retry while aligning `acestep.inference.generate_music` kwargs) → resolved cleanly on 4th push (`r20261126T005624Z-1ba9ca`, seeds `101, 202, 303`, `9.4–15.2s/track`)
 - **Stage / Provider:** `music` / `kaggle` (`ACE-Step/ACE-Step-1.5`)
-- **Symptom / Error:** `RuntimeError: Failed to load model with attention implementations ['eager', 'sdpa']: Tensor.item() cannot be called on meta tensors` at `vector_quantize_pytorch/residual_fsq.py:84` (`assert (levels_tensor > 1).all()`).
-- **Root Cause:** Kaggle's preinstalled `transformers` initializes model weights on `torch.device("meta")`, and `vector-quantize-pytorch`'s `ResidualFSQ.__init__` evaluates a Python boolean assertion on a meta tensor.
-- **Resolution / Workaround:** Guarded `assert (levels_tensor > 1).all()` with `levels_tensor.is_meta or ...` in `gpu/ace_worker.py` right after installing `vector-quantize-pytorch`.
-- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + failed kernel retries (`6.61 min` failed ACE-Step batch time out of `13.25 min` total failed Kaggle batch overhead in `COSTS.md`). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line immediately.
+- **Symptom / Error:** `RuntimeError: Failed to load model with attention implementations ['eager', 'sdpa']: Tensor.item() cannot be called on meta tensors` at `vector_quantize_pytorch/residual_fsq.py:84` (`assert (levels_tensor > 1).all()`), followed by an inference wrapper invocation error on `c-b5a42dc6` before `inspect.signature`-guarded `GenerationParams`/`GenerationConfig` kwargs (`thinking=False`, `use_cot_*=False`) were added.
+- **Root Cause:** Kaggle's preinstalled `transformers` initializes model weights on `torch.device("meta")`, and `vector-quantize-pytorch`'s `ResidualFSQ.__init__` evaluates a Python boolean assertion on a meta tensor; additionally, upstream ACE-Step's `generate_music` wrapper attempted LLM chain-of-thought when `llm_handler=None` unless explicitly disabled.
+- **Resolution / Workaround:** During the live Kaggle run (`r20261126T005624Z-1ba9ca`), `gpu/ace_worker.py` bypassed `assert (levels_tensor > 1).all()` with `pass` right after installing `vector-quantize-pytorch` and pinned `transformers>=4.51.0,<4.57.0` plus `thinking=False` / `use_cot_*=False`. After review, `gpu/ace_worker.py` was tightened from `pass` to a narrow meta-tensor guard (`assert levels_tensor.is_meta or (levels_tensor > 1).all()`) with an explicit stderr warning if patching is skipped.
+- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + 3 failed kernel retries (`6.61 min` failed ACE-Step batch time across `c-230b9c8f`, `c-39efb751`, `c-b5a42dc6` out of `13.25 min` total failed Kaggle batch overhead in `COSTS.md`). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line and wrapper kwargs immediately.
 
 ---
 
@@ -113,9 +113,24 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ### `F09` — Gemini ASR Model Churn During Ceiling Benchmark (`404` on `3.8-flash-lite` & `2.5-flash`, `504` on `3.8-flash`)
 - **Timestamp (EAT):** 2026-11-26 10:04–10:14 EAT
-- **Run / Call IDs:** `r20261126T070427Z-c5fe9b` / `c-0c37e393` (`404`), resolved in `r20261126T071409Z-0a1994`
+- **Run / Call IDs:** `r20261126T070422Z-abb8e3` / `c-090a7876` (`am-ET` `404`), `r20261126T070427Z-c5fe9b` / `c-0c37e393` (`ti-ET` `404`), resolved in `r20261126T071409Z-0a1994`
 - **Stage / Provider:** `ceiling_tts` / `google-ai-studio`
-- **Symptom / Error:** `gemini-3.8-flash-lite` returned `404 NOT_FOUND` on `v1beta` (`c-0c37e393`); subsequent diagnostic shell probes showed `gemini-2.5-flash` returned `404` ("no longer available to new users") and `gemini-3.8-flash` timed out (`504 DEADLINE_EXCEEDED`) on inline audio transcription (diagnostic probes not logged to `runs.jsonl`).
+- **Symptom / Error:** `gemini-3.8-flash-lite` returned `404 NOT_FOUND` on `v1beta` (`c-090a7876`, `c-0c37e393`); subsequent diagnostic shell probes showed `gemini-2.5-flash` returned `404` ("no longer available to new users") and `gemini-3.8-flash` timed out (`504 DEADLINE_EXCEEDED`) on inline audio transcription (diagnostic probes not logged to `runs.jsonl`).
 - **Root Cause:** Free-tier Gemini model availability shifted across generations, and `gemini-3.8-flash`'s default reasoning budget stalled on inline audio bytes.
-- **Resolution / Workaround:** Probed `client.models.list()` and tested fast inline MP3 (`16 kHz mono`, ~34 KB) with `temperature=0.0`; `gemini-3.5-flash-lite` transcribed all 4 Horn of Africa languages cleanly in `3.3–4.4s` each (`r20261126T071409Z-0a1994`). Updated `pipeline/providers/gemini.py:transcribe_audio()` and `pipeline/cli.py:ceiling-tts` to use `16 kHz mono MP3`, `temperature=0.0`, and `gemini-3.5-flash-lite`.
+- **Resolution / Workaround:** Probed `client.models.list()` and tested fast inline MP3 (`16 kHz mono`, ~34 KB) with `temperature=0.0`; `gemini-3.5-flash-lite` transcribed all 4 Horn of Africa languages cleanly in `3.3–4.4s` each (`r20261126T071409Z-0a1994`). Updated `pipeline/providers/gemini.py:transcribe_audio()` and `pipeline/cli.py:ceiling-tts` to use `16 kHz mono MP3`, `temperature=0.0`, and `gemini-3.5-flash-lite` (now logging `ceiling_tts` and `ceiling_asr` as separate physical calls).
 - **Time Lost & Lesson:** ~10 minutes. Always discover available models dynamically via `models.list()` and downsample audio before multimodal ASR evaluation.
+
+---
+
+### `F10` — Amharic Gemination Mispronunciation on `s01` (`እንሻማ`) & Quoted Subtitle-Boundary Bug on `s06`
+- **Timestamp (EAT):** 2026-11-26 15:50–16:37 EAT
+- **Run / Call IDs:** Caught in User Test #1 (`DESIGN.md`) and resolved in `r20261126T133730Z-47535f` / `c-d7c9f424` (`rev 4`, commit `421d8a3`); `s06` subtitle wrap resolved in commit `a8e458c`
+- **Stage / Provider:** `narration` (`gemini-3.8-flash-tts`) + `assemble` (`pipeline/contract.py`)
+- **Symptom / Error:**
+  1. **Language / TTS prosody:** During in-person User Test #1, Older Sister (`P1`) flagged that Gemini TTS mis-stressed the geminated Amharic verb `እንሻማ` ("scramble/fight for a turn") in `s01` so it sounded odd (`"አንሻማ"`).
+  2. **Subtitle wrapping:** In `s06`, `wrap_subtitle_lines()` (`re.split(r"(?<=[.!?—;])\s+")`) missed sentence-ending punctuation followed by a closing quotation mark (`!" `), stranding the word `"None"` at the end of Card 1 (`"Open Facebook for me!" None`).
+- **Root Cause:** Amharic orthography does not mark consonant gemination explicitly, so less-frequent geminated verbs can be mis-stressed by neural TTS; in `contract.py`, the regex lookbehind did not account for closing quotation marks after `!`, `?`, or `.`.
+- **Resolution / Workaround:**
+  1. Replaced `"ላይ ተራ እንሻማ ነበር"` with natural, unambiguous everyday Addis Amharic `"ተራ እንከራከር ነበር"` in `s01.narration.text`, verified `make plan` isolated `27 HIT, 1 MISS`, regenerated solely `narration:s01` (`c-d7c9f424`, `4.22s`, `6.99s` WAV), and rebuilt both MP4s offline (`E12`).
+  2. Updated `wrap_subtitle_lines()` in `pipeline/contract.py` to split cleanly after closing quotes (`(?<=[.!?—;]["”'\u2019])\s+`) and added a regression test in `tests/test_cache.py`.
+- **Time Lost & Lesson:** ~15 minutes. Native family listening catches Amharic gemination nuances that even the author's repeated listens overlook, and quoted dialogue needs explicit unit tests in subtitle splitters.
