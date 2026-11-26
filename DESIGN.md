@@ -7,7 +7,7 @@
 - **Logline:** A construction-worker father brings home a tiny CDMA modem hoping to find building design ideas—sparking the family night that carried his nine-year-old son to a 4.0 GPA in Computer Science.
 - **Target Audience (Persona):** My father, mother, two older sisters, and older brother (plus Ethiopian peers/friends) watching on mobile phones in vertical `9:16` format.
 - **Intended Feeling / Takeaway:** Nostalgic laughter at how our family discovered the internet together, followed by deep warmth and pride—so my dad feels honored for every quiet effort he made for us.
-- **How Might We:** *How might we turn one funny, ordinary childhood memory of our first internet search into a 80-second tribute that honors my father's craft and makes our whole family want to watch it twice?*
+- **How Might We:** *How might we turn one funny, ordinary childhood memory of our first internet search into an 85-second tribute that honors my father's craft and makes our whole family want to watch it twice?*
 
 ## 2. Storyboard Rationale Summary
 Every shot in `storyboard.json` carries an explicit `rationale` (enforced by `schema/storyboard.schema.json`), moving from nightly sibling conflict (`s01`) → Dad's excitement (`s02`) → family truce of six (`s03`) → Dad's construction search (`s04`) → slow-loading wonder (`s05`) → sister's Facebook laugh (`s06`) → builder-raising-a-builder match cut (`s07`) → 4.0 Computer Science gratitude (`s08`) → this film as a gift (`s09`).

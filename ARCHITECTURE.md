@@ -25,9 +25,9 @@ Cache keys are 16-character SHA-256 prefixes over canonical UTF-8 JSON (`pipelin
 | --- | --- | --- | --- | --- |
 | `narration` | `shots[i].narration`, `defaults.narration` | `outputs/narration/<sid>_<key>.wav` | `STAGE_VERSION`, model, language, voice, style, text, pronounce | `subtitle_en`, `lead_in_s` |
 | `keyframes` | `style`, `characters`, `locations`, `shots[i].keyframe`, `refs/` | `outputs/keyframes/<sid>/<key>_c{0..n}.jpg` | `STAGE_VERSION`, model, resolved prompt, seed, size, steps, negative, SHA-256 of ref files | `keyframe.selected` (changing candidate pick does not re-call API) |
-| `shots` | Selected keyframe bytes, `shots[i].motion`, `defaults.motion` | `outputs/shots/<sid>_<key>.mp4` | `STAGE_VERSION`, **effective engine**, SHA-256 of selected keyframe, motion prompt, seed, frames, steps, size | Framing crops (handled per aspect in `assemble`) |
+| `shots` | Selected keyframe bytes, `shots[i].motion`, `defaults.motion` | `outputs/shots/<sid>_<key>.mp4` | `STAGE_VERSION`, **effective engine**, SHA-256 of selected keyframe, motion prompt, seed, frames, steps, size (plus `duration_s` for Ken Burns only; Wan generates fixed `frames` @ `fps` so slot duration tweaks never invalidate GPU clips) | Framing crops (handled per aspect in `assemble`) |
 | `music` | `music` block | `outputs/music/score_<key>_seed<n>.wav` | `STAGE_VERSION`, model, caption, bpm, key, duration, instrumental, candidate seeds | `selected_seed` (auditioning seeds hits cache) |
-| `assemble` | Shot clips, narration WAVs, selected score, `subtitles`, `mix`, `end_card` | `outputs/film/heritage_{9x16,16x9}.mp4` | Per-shot segment keys hash clip SHA + framing + trim; final concat/mix/burn always re-runs deterministically (~60s, 0 AI calls) | — |
+| `assemble` | Shot clips, narration WAVs, selected score, `subtitles`, `mix`, `end_card` | `outputs/film/heritage_{9x16,16x9}.mp4` | Per-shot segment keys hash clip SHA + framing + trim; manifest key hashes segment names + ASS SHA + master WAV SHA; final concat/mix/burn runs deterministically (~7–8 min cold CPU encode, ~2 min warm, 0 AI calls) | — |
 
 ### Design Trade-Off: Manual `STAGE_VERSION` vs Hashing `.py` Source
 We bump `STAGE_VERSIONS` in `pipeline/cache.py` manually rather than hashing Python source files. Hashing source files would invalidate the entire film on every logging tweak or formatting refactor; manual versioning keeps refactors cache-safe while still allowing deliberate invalidation.
@@ -38,16 +38,17 @@ Fallback engines (e.g., `kenburns_fallback` vs `wan`) are included in the cache 
 ## 3. Dual-Aspect Framing (1:1 Square Master)
 Generating keyframes at `1024×1024` and Wan clips at `640×640` preserves **56.25%** of pixels for *both* `9:16` (`1080×1920`) and `16:9` (`1920×1080`) exports in a single GPU pass, avoiding the ~32% width degradation of cropping 480p 16:9 to vertical. Per-shot `framing.{v916,h169}.{focus_x,focus_y}` anchors steer crops around faces and key objects.
 
-## 4. Audio Mastering & Subtitles
+## 4. Audio Mastering, Video Continuation & Subtitles
 1. Each narration WAV is normalized to `-16 LUFS` (48 kHz mono) and placed on the timeline via `adelay`.
-2. Score is normalized to `-24 LUFS` with a gentle `-3 dB` EQ dip at `2 kHz` for vocal clarity.
+2. Score trailing silence is trimmed (`areverse,silenceremove,areverse`) so the end card is never silent, normalized to `-24 LUFS` with a `-3 dB` EQ dip at `2 kHz` for vocal clarity, and shaped by `music.cues[].gain_db` before a `2.0s` final fade-out.
 3. `sidechaincompress` ducks music under narration (`threshold=0.02, ratio=6, attack=300ms, release=1500ms`).
-4. **Two-pass `loudnorm`** masters the combined mix to `-14 LUFS`, `-1.0 dBTP`, `LRA=11`, verified again after AAC encoding.
-5. Separate `v916.ass` and `h169.ass` files burn readable English subtitles using bundled OFL fonts (`assets/fonts/`) inside platform-safe margins.
+4. **Two-pass `loudnorm`** masters the combined mix to `-14 LUFS`, **`-1.5 dBTP`** (leaving inter-sample headroom so post-AAC true peak stays strictly `<= -1.0 dBTP`, measured `-1.28 dBTP`), `LRA=11`, verified again after AAC encoding.
+5. **Wan 2.2 tail continuation & broadcast color:** Short 81-frame (`3.375s`) Wan clips are gently slowed up to `1.65×` (`framerate=fps=24`), then extended to the exact narration slot via a pixel-matched `1.00 → 1.07` Ken Burns push-in from the final Wan frame instead of a static `tpad` freeze. All segments and exports encode in broadcast `yuv420p` (`tv` / `bt709`).
+6. Separate `v916.ass` and `h169.ass` files burn lossless, balanced 1–2 line English subtitles (`<= 38` chars/line, zero single-word orphans) using bundled OFL fonts (`assets/fonts/`) inside platform-safe margins.
 
 ## 5. Retries, Fallback Ladders & Telemetry
 - `pipeline/retry.py`: Up to 3 attempts with exponential backoff + jitter + `Retry-After` on HTTP 429/5xx/timeouts; immediate fail-fast on 400/401/403/safety/daily-quota errors.
-- **Keyframe ladder:** `FLUX.2 klein-4B (ref-conditioned)` → `FLUX.2 klein-4B (text-only)` → `FLUX.1 schnell`.
-- **Narration delivery & quota guard:** `narration.py` defaults to per-line synthesis (`batch_threshold: 20`) with `Part.speech_metadata.style` so delivery directions are never spoken aloud and single-line retakes hit exact cache keys (optional multi-line batching with silence trimming remains available when `batch_threshold` is lowered).
-- **Kaggle GPU boundary:** `shots.py` collects only dirty Wan shots, embeds resized keyframes + `job_manifest.json` directly into the pushed worker script, and dispatches one sequential single-T4 Kaggle batch (keeping weights and unpacked bundle in `/kaggle/tmp`, `fp16` DiT + `fp32` tiled VAE + float-aware NaN/black-frame guard). Without Kaggle credentials or on Kaggle failure, `kenburns_fallback` renders deterministic local motion under an isolated cache key; `GPU_EXECUTOR=manual` exports a checksummed job bundle for manual notebook execution and `inbox/` ingest.
+- **Keyframe ladder:** `FLUX.2 klein-4B (ref-conditioned)` → `FLUX.2 klein-4B (text-only)` → `FLUX.1 schnell` (with 5-seed prime retry on Cloudflare `code: 3030` moderation false positives).
+- **Narration delivery & quota guard:** `narration.py` defaults to per-line synthesis (`batch_threshold: 20`) with `Part.speech_metadata.style` over `v1beta` so delivery directions are never spoken aloud and single-line retakes hit exact cache keys, with automatic `quota_fallback` from `gemini-3.8-flash-tts` → `gemini-3.8-flash-lite-tts` when daily quota is exhausted.
+- **Kaggle GPU boundary:** `shots.py` collects only dirty Wan shots, embeds resized keyframes + `job_manifest.json` directly into the pushed worker script, and dispatches one sequential single-T4 Kaggle batch (`enable_sequential_cpu_offload()`, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `fp16` DiT + `fp32` tiled VAE + float-aware NaN/black-frame guard, peaking at `2.52 GiB` VRAM). Without Kaggle credentials or on Kaggle failure, `kenburns_fallback` renders deterministic local motion under an isolated cache key; `GPU_EXECUTOR=manual` exports a checksummed job bundle for manual notebook execution and `inbox/` ingest.
 - **`runs.jsonl`:** Strictly one JSON line per actual model call/attempt (including failures, redacted of secrets). Cache hits are recorded only in `outputs/runs/<run_id>/plan.json`.
