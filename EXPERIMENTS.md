@@ -4,7 +4,7 @@ Target: **≥10 real, logged experiments** (`Hypothesis → Change → Measured 
 
 ## Summary Index
 
-| ID | Stage | Hypothesis | Single Variable Changed | Key Metric & Result | Decision | `run_id` |
+| ID | Stage | Hypothesis | Change Applied | Key Metric & Result | Decision | `run_id` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `E01` | `narration` | Moving Gemini TTS to `v1beta` with `Part.speech_metadata.style` and per-line synthesis produces clean Amharic speech under 90s | API version (`v1` → `v1beta`) + `SpeechMetadata(style=...)` | 9/9 shots `ok` (`86.21s` Radio Cut, `-14.06 LUFS`, `-1.0 dBTP`); author (native Amharic listen) verified delivery before visuals | **Keep** `v1beta` + `SpeechMetadata` + `Charon` | `r20261125T214838Z-c4d0de`, `r20261125T215119Z-fff0cc` |
 | `E02` | `ref_sheet` | Natural prose + multi-seed retry overcomes Cloudflare `code: 3030` portrait false positives | Prompt structure (`|` multi-view sheet → prose portrait) + 5-seed prime retry | Across `ref_sheet`, **19 ok / 12 error (`19/31`)** logged (`dad_now` v1 failed 10/13 attempts before seed/prose retries succeeded); prose + prime-seed retry let all 3 characters produce valid 1024² portraits (avg ~9s/img) | **Keep** prose prompts (`. `) + multi-seed `3030` retry | `r20261125T221348Z-956cb8`, `r20261125T221732Z-44fe5d` |
@@ -113,7 +113,7 @@ Target: **≥10 real, logged experiments** (`Hypothesis → Change → Measured 
 | --- | --- | --- | :---: | ---: | ---: | ---: | ---: | --- |
 | **Somali** | `so-SO` | Latin / Cushitic | 90 / 16 | `7.80s` | **`5.6%`** | **`5.8%`** | `43.8%` | Minor gemination/digraph drops (`Aabbe→Abbe`, `dhismaha→dismaha`); meaning preserved. |
 | **Amharic** | `am-ET` | Ge'ez / Semitic | 40 / 9 | `5.64s` | `15.0%` | `10.8%` | `44.4%` | 2 dropped Ethiopic commas (`፣`) added `5.0 pp` raw CER; minor homophone/orthographic drift (`አባዬ→አባይ`, `ሕ→ህ`, `ፊልም→ፊትልም`). |
-| **Afaan Oromo** | `om-ET` | Latin / Cushitic | 84 / 15 | `6.52s` | `25.0%` | `24.7%` | **`66.7%`** | Worst across **both** CER and WER: vowel length (`aa`/`ii`) eroded and key words hallucinated (`gamoo bareedaa` → `gama obboleeda`, `ijaareera` → `jaallara`). |
+| **Afaan Oromo** | `om-ET` | Latin / Cushitic | 84 / 15 | `6.52s` | `25.0%` | `24.7%` | **`66.7%`** | Worst across **punctuation-stripped CER (`24.7%`) and WER (`66.7%`)** (Tigrinya had highest raw CER at `26.1%` yet lowest WER at `25.0%`): vowel length (`aa`/`ii`) eroded and key words hallucinated (`gamoo bareedaa` → `gama obboleeda`, `ijaareera` → `jaallara`). |
 | **Tigrinya** | `ti-ET` | Ge'ez / Semitic | 46 / 12 | `6.90s` | `26.1%` | `23.3%` | **`25.0%`** | **Metric reversal:** highest raw CER, yet **lowest WER** (`25.0%`) because opening/closing words matched verbatim while errors clustered in the middle conditional clause (`ህንጻ እኳ እንተዘይረኸብኩልካ`). |
 
 - **Methodological Caveats & Transparent Provenance:**
@@ -136,7 +136,7 @@ Target: **≥10 real, logged experiments** (`Hypothesis → Change → Measured 
 - **Measured Result (`run_id`: `r20261126T133730Z-47535f`, `call_id`: `c-d7c9f424`):** `make plan` isolated exactly `27 HIT, 1 MISS` (`narration:s01` only). `c-d7c9f424` succeeded on primary `gemini-3.8-flash-tts` in `4.22s` (`6.99s` WAV, `$0.00`). Both final `rev 4` MP4s and persisted QC report (`outputs/film/qc_report.json`) verify **`88.88s`**, **`-14.25 LUFS` / `-1.27 dBTP`**, **`0.0s` narrative freezes**, **`0` silences**, and broadcast `yuv420p` (`tv`/`bt709`).
 - **Decision:** Lock `rev 4` as the final release cut.
 
-*Telemetry completeness note:* `runs.jsonl` lines 148–149 (`r20261126T081354Z-13fe8c`, calls `c-2d3782d3` & `c-f72c0043`) record an aborted 2-candidate `s07` live-demo dry-run probe (`"warm brass desk lamp reflection on the dark aluminum edge"`) that was stopped mid-batch and reverted so `s07` retained its locked `#1` pick; those rows remain preserved in append-only `runs.jsonl`.
+*Telemetry completeness note:* `runs.jsonl` lines 148–149 (`r20261126T081354Z-13fe8c`, calls `c-2d3782d3` & `c-f72c0043`) and `r20261126T145817Z-85b5e8` (`c-b1529ea6`, `c-01cac057`, `c-8b47f734`, `c-51b68fff`, `c-07aaa301`) record two live walkthrough single-shot demo probes on `s07` (`"warm brass desk lamp reflection"`) that were reverted after demonstrating cache isolation (`26 HIT, 2 MISS` in `outputs/runs/r20261126T145817Z-85b5e8/plan.json`) so `s07` retained its locked `#1` pick; all rows remain preserved in append-only `runs.jsonl`, and `r20261126T151926Z-eca686` (`c-ad9522dc`, `experiment_id: "E12-verify"`) verifies exact byte-identical offline MP4 regeneration (`qc_passed: true`) after deleting committed exports.
 
 ---
 

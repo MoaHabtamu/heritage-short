@@ -1,6 +1,6 @@
 # Design Thinking & Audience Tests
 
-> **Committed before first media generation** so git timestamps prove audience & intent preceded model calls.
+> **Initially committed before first media generation (`c78c01d`)** so git timestamps prove audience & intent preceded model calls; dated post-generation family viewing notes (Sections 3–4) were appended after testing.
 
 ## 1. Story, Audience & Intent
 - **Title:** *Beautiful Building Plan*

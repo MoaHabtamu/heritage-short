@@ -1,9 +1,21 @@
 {
-  "run_id": "r20261126T144835Z-3e3f26",
+  "run_id": "r20261126T151926Z-eca686",
   "storyboard_revision": 4,
   "target_duration_s": 88.9,
   "models_comment": "AI-Generated Short | Keyframes: @cf/black-forest-labs/flux-2-klein-4b:ref_conditioned, @cf/black-forest-labs/flux-2-klein-4b:text_only | Motion: kenburns, wan | Music: ACE-Step/ACE-Step-1.5 | Narration: gemini-3.8-flash-lite-tts, gemini-3.8-flash-tts",
-  "assemble_wall_ms": 160312,
+  "assemble_wall_ms": 156102,
+  "qc_passed": true,
+  "qc_thresholds": {
+    "duration_min_s": 60.0,
+    "duration_max_s": 90.0,
+    "max_true_peak_db": -1.0,
+    "lufs_min": -16.5,
+    "lufs_max": -12.0,
+    "max_narrative_freeze_s": 0.0,
+    "max_silence_events": 0,
+    "required_pix_fmt": "yuv420p"
+  },
+  "qc_failures": [],
   "mix": {
     "pass1": {
       "input_i": -17.67,

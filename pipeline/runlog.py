@@ -223,9 +223,13 @@ def merge_external_runs(
             if cid and cid in existing_ids:
                 continue
             enriched = dict(rec)
-            enriched.setdefault("git_sha", cur_sha)
-            enriched.setdefault("git_dirty", cur_dirty)
-            if "experiment_id" not in enriched:
+            if not enriched.get("git_sha"):
+                enriched["git_sha"] = cur_sha
+            if enriched.get("git_dirty") is None:
+                enriched["git_dirty"] = cur_dirty
+            if not enriched.get("experiment_id") and cur_exp:
+                enriched["experiment_id"] = cur_exp
+            elif "experiment_id" not in enriched:
                 enriched["experiment_id"] = cur_exp
             out.write(json.dumps(sanitize_obj(enriched), ensure_ascii=False) + "\n")
             if cid:

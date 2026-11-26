@@ -10,7 +10,7 @@ from typing import Any
 
 from PIL import Image
 
-from pipeline.cache import Manifest, key_for_shot_motion, selected_keyframe_path
+from pipeline.cache import Manifest, key_for_keyframe, key_for_shot_motion, selected_keyframe_path
 from pipeline.contract import ROOT_DIR, resolve_motion_params
 from pipeline.measure import probe_media
 from pipeline.providers.ffmpeg import render_kenburns_clip
@@ -19,7 +19,7 @@ from pipeline.providers.kaggle import (
     push_and_poll_kaggle,
     resolve_gpu_executor,
 )
-from pipeline.runlog import RunLogger, merge_external_runs
+from pipeline.runlog import RunLogger, git_sha, merge_external_runs
 
 
 def _render_local_kenburns_master(
@@ -105,9 +105,15 @@ def run_shots(
         sid = shot["id"]
         if only_shots and sid not in only_shots:
             continue
+        expected_kf_key = key_for_keyframe(sb, shot, base_dir=base_dir)
+        if not manifest.is_hit("keyframes", sid, expected_kf_key, verify_hash=offline):
+            raise RuntimeError(
+                f"Shot {sid}: keyframe is missing or stale in manifest (expected key={expected_kf_key}). "
+                "Run `make stage STAGE=keyframes` or `make film` first."
+            )
         kf_path = selected_keyframe_path(manifest, shot, base_dir=base_dir)
         if kf_path is None:
-            raise RuntimeError(f"Shot {sid}: missing keyframe in manifest. Run keyframes stage first.")
+            raise RuntimeError(f"Shot {sid}: missing keyframe file in manifest. Run keyframes stage first.")
 
         mode = shot["motion"]["mode"]
 
@@ -143,8 +149,11 @@ def run_shots(
             resolved[sid] = base_dir / entry["files"][0]["path"]
             continue
 
-        if offline and effective_engine == "wan":
-            raise RuntimeError(f"OFFLINE=1 cache miss for Wan shot {sid} (key={ckey})")
+        if offline:
+            raise RuntimeError(
+                f"OFFLINE=1 cache miss for shot {sid} (engine={effective_engine}, key={ckey}). "
+                "Run without OFFLINE=1 or populate outputs/shots/."
+            )
 
         if effective_engine == "wan":
             inbox_clip = base_dir / "inbox" / f"{sid}_{ckey}.mp4"
@@ -181,10 +190,11 @@ def run_shots(
     if used_inbox:
         inbox_log = base_dir / "inbox" / "gpu_runs.jsonl"
         if inbox_log.exists():
-            merge_external_runs(inbox_log, logger.path)
+            merge_external_runs(inbox_log, logger.path, base_dir=base_dir)
 
     # 1. Dispatch dirty Wan shots in ONE Kaggle batch (or prepare manual bundle)
     if dirty_wan:
+        cur_sha = git_sha(base_dir)
         input_files: list[Path] = []
         jobs_spec: list[dict[str, Any]] = []
         staging = base_dir / "build" / "_wan_stage"
@@ -206,6 +216,7 @@ def run_shots(
                     "cache_key": item["cache_key"],
                     "keyframe_file": item["keyframe_name"],
                     "output_file": f"{item['shot_id']}_{item['cache_key']}.mp4",
+                    "git_sha": cur_sha,
                     **item["params"],
                 }
             )
@@ -213,7 +224,7 @@ def run_shots(
         if executor == "manual":
             bundle_dir = prepare_job_bundle(
                 job_name="wan22_batch",
-                manifest_payload={"run_id": logger.run_id, "jobs": jobs_spec},
+                manifest_payload={"run_id": logger.run_id, "git_sha": cur_sha, "jobs": jobs_spec},
                 input_files=input_files,
                 worker_script=base_dir / "gpu" / "wan_worker.py",
                 base_dir=base_dir,
@@ -221,7 +232,7 @@ def run_shots(
             )
             raise RuntimeError(
                 f"Prepared manual Kaggle Wan bundle at {bundle_dir}. "
-                f"Run gpu/wan_worker.py on Kaggle T4, copy generated *.mp4 and gpu_runs.jsonl "
+                f"Run {bundle_dir / 'wan_worker.py'} on Kaggle T4, copy generated *.mp4 and gpu_runs.jsonl "
                 f"into {base_dir / 'inbox'}, then rerun `make film GPU_EXECUTOR=manual` "
                 f"(or use `make film GPU_EXECUTOR=kenburns` for local fallback)."
             )
@@ -232,13 +243,13 @@ def run_shots(
         try:
             bundle_dir = prepare_job_bundle(
                 job_name="wan22_batch",
-                manifest_payload={"run_id": logger.run_id, "jobs": jobs_spec},
+                manifest_payload={"run_id": logger.run_id, "git_sha": cur_sha, "jobs": jobs_spec},
                 input_files=input_files,
                 worker_script=base_dir / "gpu" / "wan_worker.py",
                 base_dir=base_dir,
                 strict_username=True,
             )
-            push_and_poll_kaggle(bundle_dir, kaggle_out, runs_path=logger.path)
+            push_and_poll_kaggle(bundle_dir, kaggle_out, runs_path=logger.path, base_dir=base_dir)
             for item in dirty_wan:
                 sid = item["shot_id"]
                 ckey = item["cache_key"]

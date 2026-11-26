@@ -145,9 +145,11 @@ def validate_storyboard(
     errors: list[str] = []
     base_dir = storyboard_path.resolve().parent
 
-    # Unique IDs & consent_ref anchor verification against ETHICS.md when present
+    # Unique IDs & strict consent_ref file + anchor verification
     ethics_path = base_dir / "ETHICS.md"
-    ethics_text = ethics_path.read_text(encoding="utf-8") if ethics_path.exists() else None
+    file_cache: dict[Path, str] = {}
+    if ethics_path.exists():
+        file_cache[ethics_path.resolve()] = ethics_path.read_text(encoding="utf-8")
     char_map: dict[str, dict[str, Any]] = {}
     for ch in sb["characters"]:
         cid = ch["id"]
@@ -155,10 +157,27 @@ def validate_storyboard(
             errors.append(f"Duplicate character id: {cid}")
         char_map[cid] = ch
         cref = str(ch.get("consent_ref", "")).strip()
-        if ethics_text is not None and "#" in cref:
+        if "#" not in cref:
+            errors.append(f"Character '{cid}' consent_ref '{cref}' must use '<file>#<anchor>' format (e.g. ETHICS.md#consent-01)")
+        else:
             ref_file, anchor = cref.split("#", 1)
-            if ref_file == "ETHICS.md" and anchor and f"`{anchor}`" not in ethics_text and anchor not in ethics_text:
-                errors.append(f"Character '{cid}' consent_ref '{cref}' not found in ETHICS.md")
+            ref_file = ref_file.strip()
+            anchor = anchor.strip()
+            if not ref_file or not anchor:
+                errors.append(f"Character '{cid}' consent_ref '{cref}' must include non-empty file and anchor")
+            else:
+                ref_path = (base_dir / ref_file).resolve()
+                if not ref_path.is_relative_to(base_dir):
+                    errors.append(f"Character '{cid}' consent_ref '{cref}' escapes repository root")
+                elif ref_file != "ETHICS.md" or ethics_path.exists() or check_files:
+                    if not ref_path.exists():
+                        errors.append(f"Character '{cid}' consent_ref '{cref}' points to missing file '{ref_file}'")
+                    else:
+                        ref_text = file_cache.setdefault(ref_path, ref_path.read_text(encoding="utf-8"))
+                        if f'id="{anchor}"' not in ref_text and f"`{anchor}`" not in ref_text:
+                            errors.append(
+                                f"Character '{cid}' consent_ref '{cref}' anchor '{anchor}' not found in {ref_file}"
+                            )
         if check_files and ch.get("golden_ref"):
             ref_path = base_dir / ch["golden_ref"]
             if not ref_path.exists():

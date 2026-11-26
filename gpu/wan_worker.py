@@ -34,42 +34,43 @@ os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
 CLOUD_T4_USD_PER_HOUR = 0.35
-WAN_MODEL_REVISION = os.environ.get("WAN_MODEL_REVISION", "main")
+# Exact Hugging Face commit SHA for Wan-AI/Wan2.2-TI2V-5B-Diffusers (verified 2026-11-26; override via env var)
+WAN_MODEL_REVISION = os.environ.get("WAN_MODEL_REVISION", "b8fff7315c768468a5333511427288870b2e9635")
 WAN_NEGATIVE_PROMPT = "flicker, morphing, distorted face, extra fingers, text, watermark"
 WAN_GUIDANCE_SCALE = 5.0
+WAN_PINNED_DEPS = [
+    "diffusers==0.36.0",
+    "transformers==4.56.2",
+    "accelerate==1.6.0",
+    "ftfy==6.3.1",
+    "imageio==2.37.0",
+    "imageio-ffmpeg==0.6.0",
+    "sentencepiece==0.2.0",
+]
 
 
 def _ensure_deps() -> None:
-    """Check package versions via importlib.metadata BEFORE importing so upgrades take effect."""
+    """Install exact pinned Python dependencies BEFORE importing torch/diffusers."""
     import importlib.metadata as meta
 
     need_install = False
-    try:
-        ver = meta.version("diffusers")
-        parts = [int(p) for p in ver.split(".")[:2] if p.isdigit()]
-        if len(parts) < 2 or (parts[0], parts[1]) < (0, 35):
+    for spec in WAN_PINNED_DEPS:
+        pkg, want_ver = spec.split("==", 1)
+        try:
+            if meta.version(pkg) != want_ver:
+                need_install = True
+                break
+        except Exception:
             need_install = True
-        for pkg in ("ftfy", "imageio", "imageio-ffmpeg", "sentencepiece"):
-            meta.version(pkg)
-    except Exception:
-        need_install = True
+            break
 
     if need_install:
         subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "-U",
-                "diffusers>=0.35.0,<0.37.0",
-                "transformers>=4.49.0,<4.57.0",
-                "accelerate>=1.3.0,<1.7.0",
-                "ftfy>=6.2.0,<7.0",
-                "imageio[ffmpeg]>=2.34.0,<2.38",
-                "sentencepiece>=0.2.0,<0.3",
-            ],
+            [sys.executable, "-m", "pip", "install", "-q", "--no-deps", *WAN_PINNED_DEPS],
+            check=False,
+        )
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", *WAN_PINNED_DEPS],
             check=True,
         )
 
@@ -148,10 +149,12 @@ def _run_jobs(
     model_id = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     runtime_versions = {
+        "python": sys.version.split()[0],
         "torch": getattr(torch, "__version__", "unknown"),
         "diffusers": _imeta.version("diffusers"),
         "transformers": _imeta.version("transformers"),
-        "revision": WAN_MODEL_REVISION,
+        "accelerate": _imeta.version("accelerate"),
+        "wan_model_revision": WAN_MODEL_REVISION,
     }
 
     # T4 (14.56 GiB, sm_75) lacks native bf16: keep VAE in fp32 and DiT in fp16 with

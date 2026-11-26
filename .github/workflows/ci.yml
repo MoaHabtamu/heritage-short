@@ -48,10 +48,31 @@ jobs:
             echo "$PLAN_OUT"
             echo "$PLAN_OUT" | grep -q "Summary: 28 HIT, 0 MISS, 0 FALLBACK"
             PRE_AI="$(uv run python -c "import json; print(sum(1 for ln in open('runs.jsonl') if ln.strip() and json.loads(ln).get('provider') != 'local-ffmpeg'))")"
+            # Delete committed exports and QC report BEFORE rebuilding so CI proves fresh offline regeneration
+            rm -f outputs/film/heritage_9x16.mp4 outputs/film/heritage_16x9.mp4 outputs/film/qc_report.json
             make film OFFLINE=1
             POST_AI="$(uv run python -c "import json; print(sum(1 for ln in open('runs.jsonl') if ln.strip() and json.loads(ln).get('provider') != 'local-ffmpeg'))")"
             test "$PRE_AI" -eq "$POST_AI"
-            test -f outputs/film/qc_report.json
-            ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 outputs/film/heritage_9x16.mp4
-            ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 outputs/film/heritage_16x9.mp4
+            uv run python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+
+          qc = json.loads(Path("outputs/film/qc_report.json").read_text(encoding="utf-8"))
+          assert qc["qc_passed"] is True, f"QC failed: {qc.get('qc_failures')}"
+          for aspect, fname in [("v916", "outputs/film/heritage_9x16.mp4"), ("h169", "outputs/film/heritage_16x9.mp4")]:
+              p = Path(fname)
+              assert p.exists() and p.stat().st_size > 100_000, f"Missing rebuilt export {fname}"
+              exp = qc["exports"][aspect]
+              assert 88.0 <= exp["duration_s"] <= 90.0, f"Unexpected duration: {exp}"
+              assert exp["aac_true_peak_db"] <= -1.0, f"True peak out of spec: {exp}"
+              assert exp["narrative_freeze_s"] == 0.0, f"Freeze detected: {exp}"
+              assert exp["silence_events"] == 0, f"Silence detected: {exp}"
+              assert exp["pix_fmt"] == "yuv420p", f"Bad pix_fmt: {exp}"
+              meta = subprocess.check_output(
+                  ["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "default=nw=1:nk=1", fname],
+                  text=True,
+              ).strip()
+              assert "AI-Generated Short" in meta, f"Missing AI provenance comment in {fname}: {meta}"
+          print("CI offline rebuild verified: both MP4s regenerated from cache with 0 AI calls and qc_passed=True.")
+          PY
           fi

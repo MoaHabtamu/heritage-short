@@ -17,7 +17,7 @@ from pipeline.providers.kaggle import (
     push_and_poll_kaggle,
     resolve_gpu_executor,
 )
-from pipeline.runlog import RunLogger, merge_external_runs
+from pipeline.runlog import RunLogger, git_sha, merge_external_runs
 
 
 def _select_seed_path(paths: list[Path], selected_seed: int) -> Path:
@@ -56,29 +56,31 @@ def run_music(
         paths = [base_dir / f["path"] for f in entry["files"]]
         return _select_seed_path(paths, selected_seed)
 
-    # 2. Check manual inbox for ACE-Step outputs
-    inbox_hits = [
-        base_dir / "inbox" / f"score_{ckey_ace}_seed{seed}.wav"
-        for seed in music["candidate_seeds"]
-        if (base_dir / "inbox" / f"score_{ckey_ace}_seed{seed}.wav").exists()
-    ]
-    if inbox_hits:
-        copied = []
-        for src in inbox_hits:
-            dst = music_dir / src.name
-            shutil.copy2(src, dst)
-            copied.append(dst)
-        manifest.record("music", "score", ckey_ace, engine=music["model"], file_paths=copied, run_id=logger.run_id)
-        inbox_log = base_dir / "inbox" / "gpu_runs.jsonl"
-        if inbox_log.exists():
-            merge_external_runs(inbox_log, logger.path)
-        return _select_seed_path(copied, selected_seed)
+    # 2. Check manual inbox for ACE-Step outputs (only when online; OFFLINE=1 strictly uses committed cache)
+    if not offline:
+        inbox_hits = [
+            base_dir / "inbox" / f"score_{ckey_ace}_seed{seed}.wav"
+            for seed in music["candidate_seeds"]
+            if (base_dir / "inbox" / f"score_{ckey_ace}_seed{seed}.wav").exists()
+        ]
+        if inbox_hits:
+            copied = []
+            for src in inbox_hits:
+                dst = music_dir / src.name
+                shutil.copy2(src, dst)
+                copied.append(dst)
+            manifest.record("music", "score", ckey_ace, engine=music["model"], file_paths=copied, run_id=logger.run_id)
+            inbox_log = base_dir / "inbox" / "gpu_runs.jsonl"
+            if inbox_log.exists():
+                merge_external_runs(inbox_log, logger.path, base_dir=base_dir)
+            return _select_seed_path(copied, selected_seed)
 
     # 3. Dispatch ACE-Step batch to Kaggle if online and enabled
     executor = resolve_gpu_executor(gpu_executor)
     if not offline and executor in ("kaggle", "manual"):
         manifest_payload = {
             "run_id": logger.run_id,
+            "git_sha": git_sha(base_dir),
             "cache_key": ckey_ace,
             "model": music["model"],
             "caption": music["caption"],
@@ -99,7 +101,7 @@ def run_music(
             )
             raise RuntimeError(
                 f"Prepared manual Kaggle ACE-Step bundle at {bundle_dir}. "
-                f"Run gpu/ace_worker.py on Kaggle T4, copy score_{ckey_ace}_seed*.wav and gpu_runs.jsonl "
+                f"Run {bundle_dir / 'ace_worker.py'} on Kaggle T4, copy score_{ckey_ace}_seed*.wav and gpu_runs.jsonl "
                 f"to {base_dir / 'inbox'}, then rerun."
             )
         kaggle_out = base_dir / "build" / f"kaggle_acestep_{logger.run_id}_out"
@@ -113,7 +115,7 @@ def run_music(
                 base_dir=base_dir,
                 strict_username=True,
             )
-            push_and_poll_kaggle(bundle_dir, kaggle_out, runs_path=logger.path)
+            push_and_poll_kaggle(bundle_dir, kaggle_out, runs_path=logger.path, base_dir=base_dir)
             produced = [
                 kaggle_out / f"score_{ckey_ace}_seed{seed}.wav"
                 for seed in music["candidate_seeds"]

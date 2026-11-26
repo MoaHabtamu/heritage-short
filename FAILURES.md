@@ -70,7 +70,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ### `F06` — Wan 2.2 TI2V-5B OOM on Kaggle Tesla T4 Under `enable_model_cpu_offload()` (`14.28–14.39 / 14.56 GiB`)
 - **Timestamp (EAT):** 2026-11-26 02:18–02:25 EAT
-- **Run / Call IDs:** `r20261125T231239Z-f8a3cb` / `kg-a7729ced` (`121f`, `14.28 GiB`), `r20261125T232502Z-f61016` / `kg-db1b6851` (**`81f` still OOM'd at `14.39 GiB`**) → resolved by **`kg-fd73706a`** (`81f`, `sequential_cpu_offload`, **`2.52 GiB`**, `1061.17s`)
+- **Run / Call IDs:** `r20261125T231239Z-f8a3cb` / `kg-a7729ced` (`121f`, `14.28 GiB`) & `kg-b9a77e18` (`121f` retry, `14.28 GiB`), `r20261125T232502Z-f61016` / `kg-db1b6851` (**`81f` still OOM'd at `14.39 GiB`**) → resolved by **`kg-fd73706a`** (`81f`, `sequential_cpu_offload`, **`2.52 GiB`**, `1061.17s`)
 - **Stage / Provider:** `shots` (`s02`) / `kaggle` (`Wan-AI/Wan2.2-TI2V-5B-Diffusers`)
 - **Symptom / Error:** `CUDA out of memory. Tried to allocate 108.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 98.81 MiB is free` (one failed allocation during denoising under `enable_model_cpu_offload()`).
 - **Root Cause:** Whole-module `enable_model_cpu_offload()` keeps the entire 5B DiT on GPU during forward passes, exhausting T4's `14.56 GiB` VRAM even after reducing frames from `121` → `81` (`kg-db1b6851`).
@@ -86,7 +86,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Symptom / Error:** `RuntimeError: Failed to load model with attention implementations ['eager', 'sdpa']: Tensor.item() cannot be called on meta tensors` at `vector_quantize_pytorch/residual_fsq.py:84` (`assert (levels_tensor > 1).all()`), followed by an inference wrapper invocation error on `c-b5a42dc6` before `inspect.signature`-guarded `GenerationParams`/`GenerationConfig` kwargs (`thinking=False`, `use_cot_*=False`) were added.
 - **Root Cause:** Kaggle's preinstalled `transformers` initializes model weights on `torch.device("meta")`, and `vector-quantize-pytorch`'s `ResidualFSQ.__init__` evaluates a Python boolean assertion on a meta tensor; additionally, upstream ACE-Step's `generate_music` wrapper attempted LLM chain-of-thought when `llm_handler=None` unless explicitly disabled.
 - **Resolution / Workaround:** During the live Kaggle run (`r20261126T005624Z-1ba9ca`), `gpu/ace_worker.py` bypassed `assert (levels_tensor > 1).all()` with `pass` right after installing `vector-quantize-pytorch` and pinned `transformers>=4.51.0,<4.57.0` plus `thinking=False` / `use_cot_*=False`. After review, `gpu/ace_worker.py` was tightened from `pass` to a narrow meta-tensor guard (`assert levels_tensor.is_meta or (levels_tensor > 1).all()`) with an explicit stderr warning if patching is skipped.
-- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + 3 failed kernel retries (`6.61 min` failed ACE-Step batch time across `c-230b9c8f`, `c-39efb751`, `c-b5a42dc6` out of `13.25 min` total failed Kaggle batch overhead in `COSTS.md`). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line and wrapper kwargs immediately.
+- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + 3 failed kernel retries (`6.61 min` failed ACE-Step batch time across `c-230b9c8f`, `c-39efb751`, `c-b5a42dc6` out of `13.25 min` total failed Kaggle batch overhead in `COSTS.md`). Historical `F05`/`F07` rows in `runs.jsonl` captured generic `KernelWorkerStatus.ERROR` because `kaggle.py` previously raised before downloading logs (exact tracebacks above were inspected via manual `kaggle kernels output`); `pipeline/providers/kaggle.py` now performs a best-effort `.log` tail download on kernel errors so future runs preserve tracebacks automatically, and both GPU workers now pin exact upstream commit SHAs and package versions (historical 2026-11-25/26 runs ran against `main`).
 
 ---
 
@@ -113,7 +113,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ### `F09` — Gemini ASR Model Churn During Ceiling Benchmark (`404` on `3.8-flash-lite` & `2.5-flash`, `504` on `3.8-flash`)
 - **Timestamp (EAT):** 2026-11-26 10:04–10:14 EAT
-- **Run / Call IDs:** `r20261126T070422Z-abb8e3` / `c-090a7876` (`am-ET` `404`), `r20261126T070427Z-c5fe9b` / `c-0c37e393` (`ti-ET` `404`), resolved in `r20261126T071409Z-0a1994`
+- **Run / Call IDs:** `r20261126T070422Z-abb8e3` / `c-090a7876` (`am-ET` `404`), `r20261126T070427Z-c5fe9b` / `c-0c37e393` (`om-ET` `404`), resolved in `r20261126T071409Z-0a1994`
 - **Stage / Provider:** `ceiling_tts` / `google-ai-studio`
 - **Symptom / Error:** `gemini-3.8-flash-lite` returned `404 NOT_FOUND` on `v1beta` (`c-090a7876`, `c-0c37e393`); subsequent diagnostic shell probes showed `gemini-2.5-flash` returned `404` ("no longer available to new users") and `gemini-3.8-flash` timed out (`504 DEADLINE_EXCEEDED`) on inline audio transcription (diagnostic probes not logged to `runs.jsonl`).
 - **Root Cause:** Free-tier Gemini model availability shifted across generations, and `gemini-3.8-flash`'s default reasoning budget stalled on inline audio bytes.

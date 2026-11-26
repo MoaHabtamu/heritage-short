@@ -29,37 +29,41 @@ os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
 CLOUD_T4_USD_PER_HOUR = 0.35
-ACESTEP_GIT_REF = os.environ.get("ACESTEP_GIT_REF", "main")
+# Exact upstream GitHub commit SHA for ACE-Step/ACE-Step-1.5 (verified 2026-11-26; override via env var)
+ACESTEP_GIT_REF = os.environ.get("ACESTEP_GIT_REF", "ca1e85fe9430179831e6bc6be790c332190a3866")
+ACESTEP_PINNED_DEPS = [
+    "loguru==0.7.3",
+    "einops==0.8.1",
+    "soundfile==0.13.1",
+    "scipy==1.15.2",
+    "vector-quantize-pytorch==1.22.16",
+    "toml==0.10.2",
+    "pydantic==2.11.4",
+    "transformers==4.56.2",
+    "diffusers==0.36.0",
+    "accelerate==1.6.0",
+]
 
 
 def _ensure_acestep() -> tuple[Path, str]:
     repo_dir = Path("/kaggle/tmp/ACE-Step-1.5")
     if not repo_dir.exists():
+        repo_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", str(repo_dir)], check=True)
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--branch", ACESTEP_GIT_REF, "https://github.com/ACE-Step/ACE-Step-1.5.git", str(repo_dir)],
+            ["git", "-C", str(repo_dir), "remote", "add", "origin", "https://github.com/ACE-Step/ACE-Step-1.5.git"],
             check=True,
         )
+        subprocess.run(
+            ["git", "-C", str(repo_dir), "fetch", "--depth", "1", "origin", ACESTEP_GIT_REF],
+            check=True,
+        )
+        subprocess.run(["git", "-C", str(repo_dir), "checkout", "--detach", "FETCH_HEAD"], check=True)
         # Kaggle runs Python 3.13 while ACE-Step's pyproject.toml pins requires-python <3.13.
         # Skip `pip install -e` (which fails the Python version check) and import directly via sys.path,
-        # installing only missing lightweight runtime deps with tested upper bounds.
+        # installing exact pinned lightweight runtime deps while keeping Kaggle's CUDA PyTorch intact.
         subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "loguru>=0.7.0,<0.8",
-                "einops>=0.8.0,<0.9",
-                "soundfile>=0.12.0,<0.14",
-                "scipy>=1.13.0,<1.17",
-                "vector-quantize-pytorch>=1.21.0,<1.24",
-                "toml>=0.10.2,<0.11",
-                "pydantic>=2.7.0,<3.0",
-                "transformers>=4.51.0,<4.57.0",
-                "diffusers>=0.34.0,<0.37.0",
-                "accelerate>=1.3.0,<1.7.0",
-            ],
+            [sys.executable, "-m", "pip", "install", "-q", *ACESTEP_PINNED_DEPS],
             check=True,
         )
     if str(repo_dir) not in sys.path:
@@ -277,10 +281,14 @@ def main() -> None:
     from acestep.handler import AceStepHandler  # type: ignore
 
     runtime_versions = {
+        "python": sys.version.split()[0],
+        "acestep_git_ref": ACESTEP_GIT_REF,
         "acestep_git_rev": ace_rev,
         "torch": getattr(torch, "__version__", "unknown"),
         "transformers": _imeta.version("transformers") if _imeta else "unknown",
         "diffusers": _imeta.version("diffusers") if _imeta else "unknown",
+        "accelerate": _imeta.version("accelerate") if _imeta else "unknown",
+        "vector_quantize_pytorch": _imeta.version("vector-quantize-pytorch") if _imeta else "unknown",
     }
 
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"

@@ -180,6 +180,7 @@ def push_and_poll_kaggle(
     timeout_s: int = 21600,
     accelerator: str | None = "NvidiaTeslaT4",
     runs_path: Path | None = None,
+    base_dir: Path = ROOT_DIR,
     initial_wait_s: int = 15,
     min_complete_s: int = 45,
 ) -> Path:
@@ -225,7 +226,24 @@ def push_and_poll_kaggle(
             if seen_active or (time.perf_counter() - t0) >= min_complete_s:
                 break
         elif state in ("error", "cancel"):
-            raise RuntimeError(f"Kaggle kernel '{slug}' failed ({state}): {raw_out}")
+            log_tail = ""
+            try:
+                err_dir = output_dir.parent / f"{output_dir.name}_error_logs"
+                err_dir.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    [*kaggle_cmd, "kernels", "output", slug, "-p", str(err_dir)],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                for log_file in sorted(err_dir.glob("*.log")):
+                    tail_lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+                    if tail_lines:
+                        log_tail = f" | log_tail({log_file.name}): " + " \\n ".join(tail_lines)
+                        break
+            except Exception:
+                pass
+            raise RuntimeError(f"Kaggle kernel '{slug}' failed ({state}): {raw_out}{log_tail}")
         time.sleep(poll_interval_s)
     else:
         raise TimeoutError(f"Kaggle kernel '{slug}' timed out after {timeout_s}s")
@@ -244,7 +262,7 @@ def push_and_poll_kaggle(
     gpu_log = output_dir / "gpu_runs.jsonl"
     if gpu_log.exists():
         if runs_path is not None:
-            merge_external_runs(gpu_log, runs_path)
+            merge_external_runs(gpu_log, runs_path, base_dir=base_dir)
         else:
-            merge_external_runs(gpu_log)
+            merge_external_runs(gpu_log, base_dir=base_dir)
     return output_dir

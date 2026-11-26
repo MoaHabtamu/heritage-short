@@ -1,10 +1,23 @@
-# The Heritage Short — Reproducible Multi-Model Film Pipeline
+# The Heritage Short — *Beautiful Building Plan*
 
-A code-driven mini-studio that turns a single validated contract (`storyboard.json`) into keyframes, moving shots, original score, narration, burned-in subtitles, an AI disclosure end card, and finished vertical (`9:16`) and horizontal (`16:9`) MP4 films — built at **$0.00 out-of-pocket cost**.
+A reproducible, code-driven mini-studio that turns one validated JSON contract ([`storyboard.json`](storyboard.json)) into Amharic narration, keyframes, moving shots, original *tizita*-inspired score, burned-in English subtitles, an AI disclosure end card, and finished vertical (`9:16`) and horizontal (`16:9`) MP4 films — built at **`$0.00` out-of-pocket cost**.
+
+## Watch the Film
+
+![Beautiful Building Plan — Selected Film Stills (s01, s03, s06, s08)](docs/preview_grid.jpg)
+
+- **Vertical Mobile Cut (`9:16`, 1080×1920, 88.9s):** [`outputs/film/heritage_9x16.mp4`](outputs/film/heritage_9x16.mp4)
+- **Horizontal Widescreen Cut (`16:9`, 1920×1080, 88.9s):** [`outputs/film/heritage_16x9.mp4`](outputs/film/heritage_16x9.mp4)
+- **Automated QC Report (hard pass/fail gate):** [`outputs/film/qc_report.json`](outputs/film/qc_report.json) (`88.88s`, `-14.25 LUFS`, `-1.27 dBTP`, `0.0s` narrative freezes, `0` silences, broadcast `yuv420p`)
+
+**At a Glance:**
+- **Story:** A construction-worker father brings home a tiny CDMA modem in late-2000s Addis Ababa hoping for building design ideas, sparking the family night that carried his nine-year-old son to a 4.0 GPA in Computer Science.
+- **Stack (`$0.00` spend):** Gemini 3.8 Flash / Flash-Lite TTS (Amharic narration) · Cloudflare Workers AI FLUX.2 klein-4B (keyframes) · Kaggle Tesla T4 Wan 2.2 TI2V-5B (3 hero moving shots) + ACE-Step 1.5 (original score) · FFmpeg 7.1 + Pillow (dual-aspect mastering & subtitles).
+- **Reproducibility:** Content-addressed cache (`outputs/manifest.json`) isolates single-shot edits (`27 HIT, 1 MISS`) and lets anyone rebuild both MP4s offline with zero API keys.
 
 ## Prerequisites
 - Python 3.11+ and [`uv`](https://docs.astral.sh/uv/)
-- `ffmpeg` and `ffprobe` (tested on FFmpeg 7.1 with `libass`, `sidechaincompress`, and `loudnorm`)
+- `ffmpeg` and `ffprobe` (tested locally on FFmpeg `7.1.1` with `libass`, `sidechaincompress`, and `loudnorm`; CI verifies offline regeneration on Ubuntu FFmpeg)
 - `make`
 
 ## What It Costs & Measured Runtime (Summary)
@@ -14,9 +27,9 @@ Full per-stage tables, free-tier caps, and dated rate-card sources live in [`COS
 | Metric | Measured Value |
 | --- | --- |
 | **Actual out-of-pocket spend** | **`$0.0000`** (100% free tier across Google AI Studio, Cloudflare Workers AI, Kaggle T4) |
-| **List-price equivalent (open/free stack)** | **`$0.5572`** across `135` logged non-local AI/GPU attempts (`$0.4333` for `shots`, `$0.0804` `keyframes`, `$0.0218` `ref_sheet`, `$0.0131` `narration`, `$0.0049` `ceiling_tts`, `$0.0033` `music`, `$0.0004` `smoke`) |
+| **List-price equivalent (open/free stack)** | **`$0.5618`** across `139` logged non-local AI/GPU attempts (`$0.4333` for `shots`, `$0.0850` `keyframes`, `$0.0218` `ref_sheet`, `$0.0131` `narration`, `$0.0049` `ceiling_tts`, `$0.0033` `music`, `$0.0004` `smoke`) |
 | **Kaggle T4 GPU inference** | **`74.85 min`** (`17.7–18.7 min/shot` Wan 2.2 TI2V-5B; `9.4–15.2s/track` ACE-Step 1.5) + `13.25 min` failed batch overhead |
-| **Clean-clone offline rebuild (`make film OFFLINE=1`)** | **`~6m 15s`** cold CPU encode (verified byte-identical MP4 SHA-256 on fresh clone) / **`~2 min`** warm (`0` AI calls, `28/28 HIT`) |
+| **Clean-clone offline rebuild (`make film OFFLINE=1`)** | **`~6–10 min`** cold CPU encode depending on hardware (**`~2 min`** warm; byte-identical SHA-256 verified locally on FFmpeg `7.1.1`; GitHub CI deletes committed MP4s & `qc_report.json` and rebuilds offline from cache to verify `0` AI calls, duration, `yuv420p`, metadata, and `qc_passed: true`) |
 
 ## One-Command Quickstart
 
@@ -43,7 +56,7 @@ make smoke                    # Run 1 minimal smoke call per configured provider
 ### 3. Single-Shot Regeneration Recipe
 Edit one keyframe prompt or narration line in `storyboard.json`, then run:
 ```bash
-make plan                 # Verify ONLY the edited shot (+ downstream shot clip if keyframe changed) is MISS
+make plan                 # Verify ONLY the edited shot is MISS (+ downstream shot clip: MISS on Ken Burns shots or with GPU_EXECUTOR=kaggle, FALLBACK on Wan shots without Kaggle credentials)
 make film                 # Regenerates ONLY the dirty shot and rebuilds both MP4s + qc_report.json
 ```
 
@@ -57,9 +70,9 @@ make film                 # Regenerates ONLY the dirty shot and rebuilds both MP
 
 ### Manual Kaggle Handoff (`GPU_EXECUTOR=manual`)
 If you prefer running GPU notebooks manually in Kaggle/Colab instead of `kaggle kernels push`:
-1. Run `make film GPU_EXECUTOR=manual`. For dirty Wan shots, it writes a self-contained bundle under `build/kaggle_wan22_batch/` (`worker.py` with embedded keyframes + `job_manifest.json` + `inputs/`).
-2. Upload/run `build/kaggle_wan22_batch/worker.py` in a Kaggle T4 notebook (`accelerator: GPU T4`), then download its output `<shot_id>_<key>.mp4` files and `gpu_runs.jsonl` into `./inbox/`.
-3. Rerun `make film GPU_EXECUTOR=manual`: `shots.py` ingests matching clips from `inbox/`. If the music stage is also dirty, `music.py` writes `build/kaggle_acestep_batch/worker.py`; run it on a Kaggle T4, copy `score_<key>_seed*.wav` + `gpu_runs.jsonl` into `./inbox/`, and rerun `make film GPU_EXECUTOR=manual` to assemble both MP4s.
+1. Run `make film GPU_EXECUTOR=manual`. For dirty Wan shots, it writes a self-contained bundle under `build/kaggle_wan22_batch/` (`wan_worker.py` with embedded keyframes + `job_manifest.json` + `inputs/`).
+2. Upload/run `build/kaggle_wan22_batch/wan_worker.py` in a Kaggle T4 notebook (`accelerator: GPU T4`), then download its output `<shot_id>_<key>.mp4` files and `gpu_runs.jsonl` into `./inbox/`.
+3. Rerun `make film GPU_EXECUTOR=manual`: `shots.py` ingests matching clips from `inbox/`. If the music stage is also dirty, `music.py` writes `build/kaggle_acestep_batch/ace_worker.py`; run it on a Kaggle T4, copy `score_<key>_seed*.wav` + `gpu_runs.jsonl` into `./inbox/`, and rerun `make film GPU_EXECUTOR=manual` to assemble both MP4s.
 
 ## Useful Commands
 

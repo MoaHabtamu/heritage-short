@@ -13,6 +13,7 @@ from pipeline.cache import (
     Manifest,
     canonical_hash,
     file_sha256,
+    key_for_keyframe,
     key_for_narration,
     key_for_shot_motion,
     selected_keyframe_path,
@@ -49,6 +50,11 @@ def _detect_media_anomalies(mp4_path: Path, end_card_start_s: float) -> dict[str
         capture_output=True,
         text=True,
     )
+    if freeze_proc.returncode != 0:
+        raise RuntimeError(
+            f"FFmpeg freezedetect failed on {mp4_path} (exit {freeze_proc.returncode}): "
+            f"{freeze_proc.stderr.strip()[-400:]}"
+        )
     freezes: list[dict[str, float]] = []
     cur_start: float | None = None
     for ln in freeze_proc.stderr.splitlines():
@@ -79,6 +85,11 @@ def _detect_media_anomalies(mp4_path: Path, end_card_start_s: float) -> dict[str
         capture_output=True,
         text=True,
     )
+    if sil_proc.returncode != 0:
+        raise RuntimeError(
+            f"FFmpeg silencedetect failed on {mp4_path} (exit {sil_proc.returncode}): "
+            f"{sil_proc.stderr.strip()[-400:]}"
+        )
     silences = [round(float(x), 2) for x in re.findall(r"silence_duration:\s*([0-9.]+)", sil_proc.stderr)]
 
     stream_proc = subprocess.run(
@@ -97,11 +108,15 @@ def _detect_media_anomalies(mp4_path: Path, end_card_start_s: float) -> dict[str
         capture_output=True,
         text=True,
     )
-    vstream: dict[str, Any] = {}
-    if stream_proc.returncode == 0 and stream_proc.stdout.strip():
-        streams = json.loads(stream_proc.stdout).get("streams") or []
-        if streams:
-            vstream = streams[0]
+    if stream_proc.returncode != 0 or not stream_proc.stdout.strip():
+        raise RuntimeError(
+            f"ffprobe video stream inspection failed on {mp4_path} (exit {stream_proc.returncode}): "
+            f"{stream_proc.stderr.strip()[-400:]}"
+        )
+    streams = json.loads(stream_proc.stdout).get("streams") or []
+    if not streams:
+        raise RuntimeError(f"ffprobe returned no video stream for {mp4_path}")
+    vstream: dict[str, Any] = streams[0]
 
     return {
         "narrative_freeze_s": narrative_freeze_s,
@@ -112,6 +127,47 @@ def _detect_media_anomalies(mp4_path: Path, end_card_start_s: float) -> dict[str
         "color_range": vstream.get("color_range"),
         "color_space": vstream.get("color_space"),
     }
+
+
+QC_THRESHOLDS: dict[str, Any] = {
+    "duration_min_s": 60.0,
+    "duration_max_s": 90.0,
+    "max_true_peak_db": -1.0,
+    "lufs_min": -16.5,
+    "lufs_max": -12.0,
+    "max_narrative_freeze_s": 0.0,
+    "max_silence_events": 0,
+    "required_pix_fmt": "yuv420p",
+}
+
+
+def evaluate_qc_gates(
+    exports_report: dict[str, Any],
+    *,
+    enforce_bounds: bool = True,
+) -> tuple[bool, list[str]]:
+    """Evaluate hard post-render QC thresholds across all exported MP4s."""
+    failures: list[str] = []
+    for aspect_id, rep in sorted(exports_report.items()):
+        dur = float(rep.get("duration_s", 0.0))
+        if enforce_bounds and not (QC_THRESHOLDS["duration_min_s"] <= dur <= QC_THRESHOLDS["duration_max_s"]):
+            failures.append(f"{aspect_id}: duration_s={dur:.2f} outside [60.0, 90.0]")
+        tp = float(rep.get("aac_true_peak_db", 0.0))
+        if tp > QC_THRESHOLDS["max_true_peak_db"]:
+            failures.append(f"{aspect_id}: aac_true_peak_db={tp:.2f} exceeds {QC_THRESHOLDS['max_true_peak_db']:.1f} dBTP")
+        lufs = float(rep.get("aac_lufs", -99.0))
+        if not (QC_THRESHOLDS["lufs_min"] <= lufs <= QC_THRESHOLDS["lufs_max"]):
+            failures.append(f"{aspect_id}: aac_lufs={lufs:.2f} outside [{QC_THRESHOLDS['lufs_min']}, {QC_THRESHOLDS['lufs_max']}]")
+        freeze_s = float(rep.get("narrative_freeze_s", 0.0))
+        if freeze_s > QC_THRESHOLDS["max_narrative_freeze_s"]:
+            failures.append(f"{aspect_id}: narrative_freeze_s={freeze_s:.2f} > 0.0")
+        sil = int(rep.get("silence_events", 0))
+        if sil > QC_THRESHOLDS["max_silence_events"]:
+            failures.append(f"{aspect_id}: silence_events={sil} > 0")
+        pix_fmt = rep.get("pix_fmt")
+        if pix_fmt != QC_THRESHOLDS["required_pix_fmt"]:
+            failures.append(f"{aspect_id}: pix_fmt={pix_fmt!r} != {QC_THRESHOLDS['required_pix_fmt']!r}")
+    return len(failures) == 0, failures
 
 
 def _compute_timeline(
@@ -270,6 +326,7 @@ def run_assemble(
     base_dir: Path = ROOT_DIR,
     enforce_bounds: bool = True,
     verify_inputs: bool = True,
+    enforce_qc: bool = True,
 ) -> dict[str, Any]:
     """Build cached per-aspect shot segments, master audio, subtitles, end card, QC report, and both MP4s."""
     t_start = time.perf_counter()
@@ -285,11 +342,19 @@ def run_assemble(
             f"Stretched shots: {', '.join(stretched) or 'none'}. Trim narration or shot durations."
         )
 
-    # Verify shot manifest entries match current storyboard + selected keyframes (prevent stale assembly)
+    # Verify both keyframe and shot manifest entries match current storyboard (prevent stale assembly)
     if verify_inputs:
         for item in timings:
             shot = item["shot"]
             sid = item["shot_id"]
+            expected_kf_key = key_for_keyframe(sb, shot, base_dir=base_dir)
+            if not manifest.is_hit("keyframes", sid, expected_kf_key):
+                kf_entry = manifest.get("keyframes", sid) or {}
+                raise RuntimeError(
+                    f"Missing or stale keyframe for {sid} in manifest (have key={kf_entry.get('cache_key')}, "
+                    f"expected key={expected_kf_key}). Run `make stage STAGE=keyframes` and "
+                    "`make stage STAGE=shots` or `make film` before assembling."
+                )
             shot_entry = manifest.get("shots", sid)
             if not shot_entry or not shot_entry.get("files"):
                 raise RuntimeError(f"Missing rendered shot clip for {sid} in manifest")
@@ -434,12 +499,16 @@ def run_assemble(
         }
 
     wall_ms = int((time.perf_counter() - t_start) * 1000)
+    qc_passed, qc_failures = evaluate_qc_gates(exports_report, enforce_bounds=enforce_bounds)
     qc_payload = {
         "run_id": run_id,
         "storyboard_revision": sb["meta"].get("revision"),
         "target_duration_s": sb["meta"].get("target_duration_s"),
         "models_comment": models_used,
         "assemble_wall_ms": wall_ms,
+        "qc_passed": qc_passed,
+        "qc_thresholds": QC_THRESHOLDS,
+        "qc_failures": qc_failures,
         "mix": mix_stats,
         "exports": exports_report,
     }
@@ -460,12 +529,14 @@ def run_assemble(
                 {k: v["sha256"] for k, v in sorted(exports_report.items())}
             ),
             attempt=1,
-            status="ok",
+            status="ok" if qc_passed else "qc_failed",
+            error="; ".join(qc_failures) if qc_failures else None,
             latency_ms=wall_ms,
             cost_usd=0.0,
             list_usd=0.0,
             outputs=[{"path": v["path"]} for v in exports_report.values()] + [{"path": str(qc_path)}],
             extra={
+                "qc_passed": qc_passed,
                 "qc_summary": {
                     k: {
                         "duration_s": v["duration_s"],
@@ -475,8 +546,14 @@ def run_assemble(
                         "silence_events": v["silence_events"],
                     }
                     for k, v in exports_report.items()
-                }
+                },
             },
         )
 
-    return {"mix": mix_stats, "exports": exports_report, "qc_report": str(qc_path)}
+    if enforce_qc and not qc_passed:
+        raise RuntimeError(
+            "Hard post-render QC gate failed (details persisted to outputs/film/qc_report.json):\n"
+            + "\n".join(f"  - {f}" for f in qc_failures)
+        )
+
+    return {"mix": mix_stats, "exports": exports_report, "qc_report": str(qc_path), "qc_passed": qc_passed}
