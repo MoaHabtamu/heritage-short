@@ -248,16 +248,48 @@ def run_narration(
             )
 
         try:
-            meta = generate_tts_wav(
-                spoken,
-                wav_path,
-                voice=params["voice"],
-                style=params["style"],
-                language=params["language"],
-                language_name=params["language_name"],
-                model=params["model"],
-                on_retry=_on_retry,
-            )
+            used_model = params["model"]
+            try:
+                meta = generate_tts_wav(
+                    spoken,
+                    wav_path,
+                    voice=params["voice"],
+                    style=params["style"],
+                    language=params["language"],
+                    language_name=params["language_name"],
+                    model=used_model,
+                    on_retry=_on_retry,
+                )
+            except Exception as primary_exc:
+                # If primary TTS hits free-tier daily quota (10 RPD), fall back cleanly to lite TTS model
+                fallback_tts = "gemini-3.8-flash-lite-tts"
+                if "daily quota exhausted" in str(primary_exc).lower() and used_model != fallback_tts:
+                    logger.log(
+                        stage="narration",
+                        shot_id=sid,
+                        provider="google-ai-studio",
+                        model=used_model,
+                        executor="api",
+                        params={"voice": params["voice"], "language": params["language"], "fallback_to": fallback_tts},
+                        seed=None,
+                        input_key=ckey,
+                        attempt=attempts_seen[0],
+                        status="quota_fallback",
+                        latency_ms=0,
+                        error=str(primary_exc),
+                    )
+                    meta = generate_tts_wav(
+                        spoken,
+                        wav_path,
+                        voice=params["voice"],
+                        style=params["style"],
+                        language=params["language"],
+                        language_name=params["language_name"],
+                        model=fallback_tts,
+                        on_retry=_on_retry,
+                    )
+                else:
+                    raise
             dur = probe_media(wav_path)["duration_s"]
             manifest.record(
                 "narration",

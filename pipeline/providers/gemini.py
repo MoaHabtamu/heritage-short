@@ -55,13 +55,15 @@ def _classify_gemini_error(exc: Exception) -> Exception:
     return TransientError(msg, retry_after_s=retry_after)
 
 
-def _client():
+def _client(api_version: str = "v1beta"):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise PermanentError("GEMINI_API_KEY is not set in environment or .env")
     from google import genai  # lazy import so offline runs stay light
 
-    return genai.Client(api_key=api_key)
+    # google-genai >= 3.x defaults to v1 where speechConfig / TTS preview fields are absent;
+    # pin v1beta so gemini-3.8-flash-tts and SpeechMetadata work reliably.
+    return genai.Client(api_key=api_key, http_options={"api_version": api_version})
 
 
 def generate_text(
@@ -232,12 +234,11 @@ def transcribe_audio(
     *,
     model: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """Transcribe an audio file using Gemini Flash for the multilingual ceiling audit."""
+    """Transcribe an audio file using Gemini Flash-Lite for the multilingual ceiling audit."""
     model_id = (
         model
-        or os.environ.get("GEMINI_LITE_MODEL")
-        or os.environ.get("GEMINI_TEXT_MODEL")
-        or "gemini-3.8-flash"
+        or os.environ.get("GEMINI_ASR_MODEL")
+        or "gemini-3.5-flash-lite"
     )
     client = _client()
     from google.genai import types

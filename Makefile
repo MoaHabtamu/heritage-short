@@ -40,7 +40,7 @@ test:
 
 check-secrets:
 	@echo "Checking tracked files for accidental secrets..."
-	@! git grep -nE '(AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{36}|KAGGLE_KEY=[A-Za-z0-9]{16,}|CF_API_TOKEN=[A-Za-z0-9_-]{20,})' -- ':!.env.example' ':!Makefile'
+	@! git grep -nE '(AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{25,}|cfut_[0-9A-Za-z_-]{20,}|KGAT_[0-9A-Za-z_-]{16,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{36}|KAGGLE_KEY=[A-Za-z0-9]{16,}|CF_API_TOKEN=[A-Za-z0-9_-]{20,})' -- ':!.env.example' ':!Makefile'
 	@echo "OK: no secret patterns found in tracked files."
 
 clean-build:

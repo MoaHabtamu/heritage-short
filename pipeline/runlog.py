@@ -18,6 +18,9 @@ DEFAULT_RUNS_PATH = ROOT_DIR / "runs.jsonl"
 
 _SECRET_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"AQ\.[0-9A-Za-z_-]{20,}"),
+    re.compile(r"cfut_[0-9A-Za-z_-]{20,}"),
+    re.compile(r"KGAT_[0-9A-Za-z_-]{16,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._-]{16,}", re.IGNORECASE),
     re.compile(r"(api[_-]?key|token|secret|password)\s*[=:]\s*\S+", re.IGNORECASE),
 ]
@@ -76,6 +79,19 @@ def git_sha(base_dir: Path = ROOT_DIR) -> str:
         return "uncommitted"
 
 
+def git_is_dirty(base_dir: Path = ROOT_DIR) -> bool:
+    try:
+        out = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=str(base_dir),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return bool(out)
+    except Exception:
+        return False
+
+
 class RunLogger:
     """Writes strictly one JSON line per actual model call / attempt."""
 
@@ -83,6 +99,7 @@ class RunLogger:
         self.path = path
         self.run_id = run_id or new_run_id()
         self._git_sha = git_sha()
+        self._git_dirty = git_is_dirty()
         self._host = os.environ.get("HERITAGE_HOST", socket.gethostname())
 
     def log(
@@ -132,6 +149,7 @@ class RunLogger:
             "list_usd": round(float(list_usd), 6) if list_usd is not None else None,
             "outputs": outputs or [],
             "git_sha": self._git_sha,
+            "git_dirty": self._git_dirty,
             "host": self._host,
         }
         if extra:

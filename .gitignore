@@ -32,3 +32,4 @@ inbox/
 *.tmp.png
 *.tmp.jpg
 outputs/tmp/
+outputs/segments/

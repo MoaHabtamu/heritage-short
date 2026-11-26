@@ -100,13 +100,39 @@ def main(argv: list[str] | None = None) -> int:
     p_ceil.add_argument("--lang-name", required=True, help="Human name (e.g. Amharic, Afaan Oromo, Tigrinya)")
     p_ceil.add_argument("--text", required=True, help="Test sentence in target language")
     p_ceil.add_argument("--voice", default="Charon")
+    p_ceil.add_argument("--model", default="gemini-3.8-flash-tts")
 
     args = parser.parse_args(argv)
     base_dir = ROOT_DIR
 
     try:
         if args.cmd == "validate":
-            sb = validate_storyboard(args.storyboard, check_files=args.check_files)
+            measured: dict[str, float] | None = None
+            if DEFAULT_MANIFEST_PATH.exists():
+                m = Manifest(DEFAULT_MANIFEST_PATH, base_dir=base_dir)
+                raw_sb = json.loads(args.storyboard.read_text(encoding="utf-8"))
+                from pipeline.cache import key_for_narration
+
+                measured_map: dict[str, float] = {}
+                for sh in raw_sb.get("shots", []):
+                    sid = sh.get("id")
+                    if sid and sh.get("narration", {}).get("text", "").strip():
+                        try:
+                            ck = key_for_narration(raw_sb, sh)
+                            if m.is_hit("narration", sid, ck):
+                                ent = m.get("narration", sid) or {}
+                                dur = ent.get("extra", {}).get("duration_s")
+                                if dur:
+                                    measured_map[sid] = float(dur)
+                        except Exception:
+                            pass
+                if measured_map:
+                    measured = measured_map
+            sb = validate_storyboard(
+                args.storyboard,
+                check_files=args.check_files,
+                measured_narration_durations=measured,
+            )
             total_s = sum(float(s["duration_s"]) for s in sb["shots"]) + float(sb["end_card"]["duration_s"])
             print(
                 f"OK: {args.storyboard} valid ({len(sb['shots'])} shots, "
@@ -222,7 +248,43 @@ def main(argv: list[str] | None = None) -> int:
             logger = RunLogger(DEFAULT_RUNS_PATH)
             out_wav = base_dir / "outputs" / "ceiling" / f"tts_{args.lang}.wav"
             try:
-                tmeta = generate_tts_wav(args.text, out_wav, voice=args.voice, language=args.lang)
+                try:
+                    tmeta = generate_tts_wav(
+                        args.text,
+                        out_wav,
+                        voice=args.voice,
+                        language=args.lang,
+                        language_name=args.lang_name,
+                        model=args.model,
+                    )
+                except Exception as first_exc:
+                    if args.model != "gemini-3.8-flash-lite-tts" and (
+                        "quota" in str(first_exc).lower() or "429" in str(first_exc)
+                    ):
+                        logger.log(
+                            stage="ceiling_tts",
+                            shot_id=args.lang,
+                            provider="google-ai-studio",
+                            model=args.model,
+                            executor="api",
+                            params={"lang": args.lang, "voice": args.voice},
+                            seed=None,
+                            input_key=f"ceiling-{args.lang}",
+                            attempt=1,
+                            status="quota_fallback",
+                            latency_ms=0,
+                            error=str(first_exc),
+                        )
+                        tmeta = generate_tts_wav(
+                            args.text,
+                            out_wav,
+                            voice=args.voice,
+                            language=args.lang,
+                            language_name=args.lang_name,
+                            model="gemini-3.8-flash-lite-tts",
+                        )
+                    else:
+                        raise
                 transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
                 cer = _cer(args.text, transcript)
                 logger.log(
@@ -239,17 +301,20 @@ def main(argv: list[str] | None = None) -> int:
                     latency_ms=tmeta["latency_ms"] + ameta["latency_ms"],
                     units=tmeta["units"],
                     list_usd=estimate_list_usd("google-ai-studio", tmeta["model"], tmeta["units"]),
-                    outputs=[{"path": str(out_wav)}],
+                    outputs=[{"path": str(out_wav.relative_to(base_dir))}],
                     extra={"cer": cer, "transcript": transcript},
                 )
                 print(
                     json.dumps(
                         {
                             "lang": args.lang,
-                            "wav": str(out_wav),
+                            "model": tmeta["model"],
+                            "asr_model": ameta["model"],
+                            "wav": str(out_wav.relative_to(base_dir)),
                             "reference": args.text,
                             "transcript": transcript,
                             "cer": cer,
+                            "latency_ms": tmeta["latency_ms"] + ameta["latency_ms"],
                         },
                         indent=2,
                         ensure_ascii=False,

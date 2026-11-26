@@ -203,6 +203,9 @@ def key_for_shot_motion(
     effective_engine: str,
 ) -> str:
     params = resolve_motion_params(sb, shot)
+    if effective_engine == "wan":
+        # Wan generates fixed `frames` @ `fps`; slot `duration_s` is applied in assembly, not on GPU.
+        params = {k: v for k, v in params.items() if k != "duration_s"}
     kf_sha = file_sha256(keyframe_path) if (keyframe_path and keyframe_path.exists()) else "MISSING_KEYFRAME"
     return canonical_hash(
         {
@@ -262,12 +265,13 @@ def build_plan(
             continue
         k = key_for_narration(sb, shot)
         hit = manifest.is_hit("narration", sid, k)
+        actual_eng = (manifest.get("narration", sid) or {}).get("engine") if hit else None
         rows.append(
             PlanRow(
                 "narration",
                 sid,
                 k,
-                sb["defaults"]["narration"]["model"],
+                actual_eng or sb["defaults"]["narration"]["model"],
                 "HIT" if hit else "MISS",
                 "cached" if hit else "new or modified narration",
             )
@@ -281,12 +285,13 @@ def build_plan(
         hit = manifest.is_hit("keyframes", sid, k)
         kf_hits[sid] = hit
         model = shot["keyframe"].get("model") or sb["defaults"]["keyframe"]["model"]
+        actual_kf_eng = (manifest.get("keyframes", sid) or {}).get("engine") if hit else None
         rows.append(
             PlanRow(
                 "keyframes",
                 sid,
                 k,
-                model,
+                actual_kf_eng or model,
                 "HIT" if hit else "MISS",
                 "cached" if hit else "new or modified keyframe prompt/refs",
             )

@@ -284,3 +284,99 @@ def test_ass_timestamp_rollover_and_redaction_and_dynamic_end_card(tmp_path: Pat
     assert "FFmpeg Ambient Pad" in ec_lines[-1]
     assert "Wan 2.2" not in ec_lines[-1]
     assert "ACE-Step" not in ec_lines[-1]
+
+
+def test_wan_cache_key_independent_of_slot_duration_and_balanced_subtitles(tmp_path: Path) -> None:
+    from pipeline.contract import wrap_subtitle_lines
+
+    sb = validate_storyboard(TEMPLATE_PATH)
+    kf = tmp_path / "kf.jpg"
+    kf.write_bytes(b"img")
+    shot_a = copy.deepcopy(sb["shots"][1])
+    shot_b = copy.deepcopy(sb["shots"][1])
+    shot_a["duration_s"] = 8.0
+    shot_b["duration_s"] = 11.1
+    assert key_for_shot_motion(sb, shot_a, kf, effective_engine="wan") == key_for_shot_motion(
+        sb, shot_b, kf, effective_engine="wan"
+    )
+    # Ken Burns clips render exact duration_s, so their cache key MUST depend on duration_s
+    assert key_for_shot_motion(sb, shot_a, kf, effective_engine="kenburns") != key_for_shot_motion(
+        sb, shot_b, kf, effective_engine="kenburns"
+    )
+
+    # Balanced, lossless subtitle wrapping: zero dropped words & zero tiny orphans across real storyboard
+    chunks = wrap_subtitle_lines("Today, I build just like Dad—with code.", max_chars=38, max_lines=2)
+    assert len(chunks) == 1
+    lines = chunks[0].split("\n")
+    assert all(len(ln.split()) >= 2 for ln in lines)
+
+    real_sb_path = ROOT_DIR / "storyboard.json"
+    if real_sb_path.exists():
+        real_sb = validate_storyboard(real_sb_path)
+        for sh in real_sb["shots"]:
+            sub = sh["narration"]["subtitle_en"].strip()
+            wrapped_chunks = wrap_subtitle_lines(sub, max_chars=38, max_lines=2)
+            reconstructed = " ".join(c.replace("\n", " ") for c in wrapped_chunks)
+            assert reconstructed == " ".join(sub.split()), f"Word loss in {sh['id']}: {reconstructed!r} != {sub!r}"
+            for ch in wrapped_chunks:
+                ch_lines = ch.split("\n")
+                assert len(ch_lines) <= 2
+                assert len(ch.split()) >= 3, f"Tiny orphan chunk in {sh['id']}: {ch!r}"
+                assert all(len(ln) <= 38 for ln in ch_lines)
+
+    # Measured runtime validation catches narration overrun past 90s
+    import pytest
+    from pipeline.contract import ContractError
+
+    overrun = {s["id"]: 12.0 for s in sb["shots"]}
+    with pytest.raises(ContractError, match="Measured assembled duration"):
+        validate_storyboard(TEMPLATE_PATH, measured_narration_durations=overrun)
+
+
+def test_plan_reports_cached_fallback_engine_and_ass_cues_never_invert(tmp_path: Path) -> None:
+    from pipeline.providers.ffmpeg import build_ass_subtitles
+
+    sb = validate_storyboard(TEMPLATE_PATH)
+    manifest = _seed_full_manifest(sb, tmp_path)
+    # Record a fallback TTS engine on s09 under the exact same cache key
+    s09 = sb["shots"][-1]
+    k09 = key_for_narration(sb, s09)
+    wav09 = tmp_path / "outputs" / "narration" / f"s09_{k09}.wav"
+    manifest.record("narration", "s09", k09, "gemini-3.8-flash-lite-tts", [wav09], "r-fb")
+    rows = build_plan(sb, manifest, gpu_executor="kenburns", base_dir=tmp_path)
+    s09_row = next(r for r in rows if r.stage == "narration" and r.item_id == "s09")
+    assert s09_row.status == "HIT"
+    assert s09_row.engine == "gemini-3.8-flash-lite-tts"
+
+    # Stress-test ASS cue monotonicity with a very long subtitle in a short 0.8s speech span
+    ass_out = tmp_path / "stress.ass"
+    build_ass_subtitles(
+        sb,
+        [
+            {
+                "shot_id": "s01",
+                "speech_start_s": 0.5,
+                "speech_dur_s": 0.8,
+                "subtitle_en": (
+                    "One extraordinarily long subtitle sentence designed to split into many "
+                    "multiple sequential cards inside an impossibly brief speech window."
+                ),
+            }
+        ],
+        "v916",
+        1080,
+        1920,
+        ass_out,
+    )
+    dialogues = [ln for ln in ass_out.read_text(encoding="utf-8").splitlines() if ln.startswith("Dialogue:")]
+    assert len(dialogues) >= 2
+    prev_end = -1.0
+    for d in dialogues:
+        parts = d.split(",")
+        st_s = sum(float(x) * m for x, m in zip(parts[1].split(":"), (3600, 60, 1)))
+        en_s = sum(float(x) * m for x, m in zip(parts[2].split(":"), (3600, 60, 1)))
+        assert en_s > st_s, f"Inverted ASS cue: {d}"
+        assert st_s >= prev_end - 0.02, f"Overlapping ASS cue: {d}"
+        prev_end = en_s
+
+

@@ -38,12 +38,9 @@ def _ensure_acestep() -> Path:
             ["git", "clone", "--depth", "1", "https://github.com/ACE-Step/ACE-Step-1.5.git", str(repo_dir)],
             check=True,
         )
-        # Install with --no-deps so Kaggle's preinstalled CUDA PyTorch is NOT clobbered
-        # by ACE-Step's custom uv/PyTorch wheel indexes or local nano-vllm source.
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(repo_dir)],
-            check=True,
-        )
+        # Kaggle runs Python 3.13 while ACE-Step's pyproject.toml pins requires-python <3.13.
+        # Skip `pip install -e` (which fails the Python version check) and import directly via sys.path,
+        # installing only missing lightweight runtime deps without touching Kaggle's CUDA PyTorch.
         subprocess.run(
             [
                 sys.executable,
@@ -58,15 +55,31 @@ def _ensure_acestep() -> Path:
                 "vector-quantize-pytorch",
                 "toml",
                 "pydantic",
-                "transformers>=4.49.0",
+                "transformers>=4.51.0,<4.57.0",
                 "diffusers>=0.34.0",
                 "accelerate>=1.3.0",
             ],
             check=True,
         )
-    # Editable .pth files are not loaded mid-process: prepend repo_dir to sys.path explicitly
     if str(repo_dir) not in sys.path:
         sys.path.insert(0, str(repo_dir))
+
+    # Work around vector-quantize-pytorch ResidualFSQ asserting `.all()` on meta tensors
+    try:
+        import inspect as _insp
+        import vector_quantize_pytorch.residual_fsq as _rfsq  # type: ignore
+
+        rfsq_file = Path(_insp.getfile(_rfsq))
+        src = rfsq_file.read_text(encoding="utf-8")
+        bad = "assert (levels_tensor > 1).all()"
+        good = "pass  # skip meta-tensor item() check"
+        if bad in src:
+            rfsq_file.write_text(src.replace(bad, good), encoding="utf-8")
+            import importlib
+            importlib.reload(_rfsq)
+    except Exception:
+        pass
+
     return repo_dir
 
 

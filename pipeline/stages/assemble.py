@@ -182,7 +182,14 @@ def run_assemble(
 
     # 1. Master audio once (shared identically by both aspect ratios)
     master_wav = base_dir / "outputs" / "tmp" / "final_master_48k.wav"
-    mix_stats = mix_and_master_audio(timings, music_wav, total_s, sb["mix"], master_wav)
+    mix_stats = mix_and_master_audio(
+        timings,
+        music_wav,
+        total_s,
+        sb["mix"],
+        master_wav,
+        cues=sb["music"].get("cues"),
+    )
 
     exports_report: dict[str, Any] = {}
     models_used = _actual_models_comment(sb, manifest)
@@ -211,7 +218,7 @@ def run_assemble(
 
             seg_key = canonical_hash(
                 {
-                    "v": 2,
+                    "v": 3,
                     "src_sha": file_sha256(src_clip),
                     "aspect": aspect_id,
                     "size": [dst_w, dst_h],
@@ -244,7 +251,7 @@ def run_assemble(
         # Deterministic Pillow + FFmpeg AI disclosure end card (reflecting actual engines used)
         ec = sb["end_card"]
         ec_lines = _actual_end_card_lines(sb, manifest)
-        ec_key = canonical_hash({"lines": ec_lines, "dur": ec["duration_s"], "size": [dst_w, dst_h], "fps": fps})
+        ec_key = canonical_hash({"v": 3, "lines": ec_lines, "dur": ec["duration_s"], "size": [dst_w, dst_h], "fps": fps})
         ec_mp4 = seg_dir / f"end_card_{ec_key}.mp4"
         if not ec_mp4.exists():
             render_end_card_video(
@@ -272,7 +279,13 @@ def run_assemble(
         manifest.record(
             "assemble",
             aspect_id,
-            canonical_hash({"segments": [p.name for p in segment_paths], "ass": file_sha256(ass_path)}),
+            canonical_hash(
+                {
+                    "segments": [p.name for p in segment_paths],
+                    "ass": file_sha256(ass_path),
+                    "audio": file_sha256(master_wav),
+                }
+            ),
             engine="ffmpeg",
             file_paths=[out_mp4],
             run_id=run_id,

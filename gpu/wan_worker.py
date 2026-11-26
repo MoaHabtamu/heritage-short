@@ -27,8 +27,9 @@ from typing import Any
 # Populated automatically by pipeline/providers/kaggle.py during `prepare_job_bundle`
 EMBEDDED_BUNDLE_B64 = ""
 
-# Set GPU device & HF cache BEFORE importing torch
+# Set GPU device, expandable CUDA allocator, & HF cache BEFORE importing torch
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 os.environ.setdefault("HF_HOME", "/kaggle/tmp/hf_cache")
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", "/kaggle/tmp/hf_cache/hub")
 
@@ -135,6 +136,7 @@ def _run_jobs(
     run_id: str,
     log_path: Path,
 ) -> int:
+    import gc
     import torch
     from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
     from diffusers.utils import export_to_video, load_image
@@ -142,12 +144,16 @@ def _run_jobs(
     model_id = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
 
-    # T4 (sm_75) lacks native bf16: keep VAE in fp32 and DiT in fp16 with CPU offload
+    # T4 (14.56 GiB, sm_75) lacks native bf16: keep VAE in fp32 and DiT in fp16 with
+    # tiled/sliced VAE + sequential CPU offload (proven in E06: 2.52 GiB peak vs 14.39 GiB OOM).
     vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
     pipe = WanImageToVideoPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.float16)
     pipe.vae.enable_tiling()
     pipe.vae.enable_slicing()
-    pipe.enable_model_cpu_offload()
+    if hasattr(pipe, "enable_attention_slicing"):
+        pipe.enable_attention_slicing("max")
+    pipe.enable_sequential_cpu_offload()
+    using_seq_offload = True
 
     succeeded = 0
     for job in jobs:
@@ -165,7 +171,9 @@ def _run_jobs(
 
         for attempt in (1, 2):
             seed = base_seed + (attempt - 1)
+            gc.collect()
             if torch.cuda.is_available():
+                torch.cuda.empty_cache()
                 torch.cuda.reset_peak_memory_stats()
             t0 = time.perf_counter()
             status = "ok"
@@ -173,17 +181,18 @@ def _run_jobs(
             vram_gb = None
             try:
                 gen = torch.Generator(device="cpu").manual_seed(seed)
-                out = pipe(
-                    image=image,
-                    prompt=job["prompt"],
-                    negative_prompt="flicker, morphing, distorted face, extra fingers, text, watermark",
-                    height=height,
-                    width=width,
-                    num_frames=num_frames,
-                    num_inference_steps=steps,
-                    guidance_scale=5.0,
-                    generator=gen,
-                )
+                with torch.inference_mode():
+                    out = pipe(
+                        image=image,
+                        prompt=job["prompt"],
+                        negative_prompt="flicker, morphing, distorted face, extra fingers, text, watermark",
+                        height=height,
+                        width=width,
+                        num_frames=num_frames,
+                        num_inference_steps=steps,
+                        guidance_scale=5.0,
+                        generator=gen,
+                    )
                 frames = out.frames[0]
                 ok, mean_v, std_v = _frames_valid(frames)
                 if not ok:
@@ -194,6 +203,13 @@ def _run_jobs(
             except Exception as exc:
                 status = "error"
                 err = str(exc)
+                # If T4 hits VRAM OOM under whole-model offload, switch to sequential layer offload for retry
+                if "out of memory" in err.lower() and not using_seq_offload:
+                    gc.collect()
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                    pipe.enable_sequential_cpu_offload()
+                    using_seq_offload = True
 
             gpu_s = time.perf_counter() - t0
             if torch.cuda.is_available():

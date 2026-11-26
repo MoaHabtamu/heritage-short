@@ -64,13 +64,22 @@ def _percentile(values: list[float], pct: float) -> float:
 
 def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None = None) -> str:
     records = read_runs(runs_path)
+    model_records = [r for r in records if r.get("provider") != "local-ffmpeg"]
+    local_records = [r for r in records if r.get("provider") == "local-ffmpeg"]
+    kaggle_orch_s = sum(
+        float(r.get("latency_ms") or 0) / 1000.0
+        for r in model_records
+        if r.get("provider") == "kaggle" and r.get("gpu_s") is None
+    )
+
     by_stage: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for r in records:
+    for r in model_records:
         by_stage[r.get("stage", "unknown")].append(r)
 
     total_actual = sum(float(r.get("cost_usd") or 0.0) for r in records)
     total_list = sum(float(r.get("list_usd") or 0.0) for r in records)
     total_gpu_min = sum(float(r.get("gpu_s") or 0.0) / 60.0 for r in records)
+    orch_min = kaggle_orch_s / 60.0
 
     lines = [
         "# Measured Costs, Latency, and GPU Usage",
@@ -80,14 +89,14 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
         "",
         "## Summary",
         "",
-        f"- **Total logged model attempts:** {len(records)}",
-        f"- **Total GPU minutes consumed:** {total_gpu_min:.2f} min",
+        f"- **Total AI model / GPU attempts:** {len(model_records)} (plus {len(local_records)} deterministic local FFmpeg rows)",
+        f"- **Total GPU inference minutes (Kaggle T4):** {total_gpu_min:.2f} min (plus {orch_min:.2f} min failed Kaggle batch setup/orchestration overhead)",
         f"- **Actual out-of-pocket spend:** `${total_actual:.4f}` (100% free tier)",
         f"- **List-price equivalent (open/free stack):** `${total_list:.4f}`",
         "",
-        "## Per-Stage Breakdown",
+        "## Per-Stage AI Model Breakdown (Excludes Local FFmpeg)",
         "",
-        "| Stage | Attempts (OK / Fail) | p50 Latency (s) | p95 Latency (s) | GPU Minutes | Actual USD | List-Price Equiv USD |",
+        "| Stage | Attempts (OK / Fail) | p50 Latency (s) | p95 Latency (s) | GPU Inference (min) | Actual USD | List-Price Equiv USD |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
@@ -95,7 +104,7 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
         items = by_stage[stage]
         ok_n = sum(1 for i in items if i.get("status") == "ok")
         fail_n = len(items) - ok_n
-        lat_s = [float(i.get("latency_ms", 0)) / 1000.0 for i in items]
+        lat_s = [float(i.get("latency_ms", 0)) / 1000.0 for i in items if float(i.get("latency_ms") or 0) > 0]
         p50 = statistics.median(lat_s) if lat_s else 0.0
         p95 = _percentile(lat_s, 95)
         gpu_m = sum(float(i.get("gpu_s") or 0.0) / 60.0 for i in items)
@@ -108,12 +117,14 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
     lines.extend(
         [
             "",
+            f"*Deterministic local FFmpeg renders logged separately:* `{len(local_records)}` rows (`$0.0000`, `0.00` GPU min).",
+            "",
             "## Rate Card & Assumptions",
             "",
             f"- **Cloudflare Workers AI (`flux-2-klein-4b`):** `${RATE_CARD['cloudflare_flux2_klein_4b_per_512_tile']}` per 512x512 output tile (10,000 free Neurons/day).",
             f"- **Google AI Studio (`Gemini Flash` / `Gemini TTS`):** Free tier (`$0.00`); list equivalent `${RATE_CARD['gemini_tts_per_1k_chars']}/1k chars` (TTS) and `${RATE_CARD['gemini_flash_per_1k_input_tokens']}/${RATE_CARD['gemini_flash_per_1k_output_tokens']}` per 1k in/out tokens.",
             f"- **Kaggle GPU (NVIDIA T4):** Free weekly quota (`$0.00`); list equivalent benchmarked against GCP on-demand T4 (`${RATE_CARD['cloud_t4_per_gpu_hour']}/GPU-hour`).",
-            f"- **Frontier Comparison (Estimate):** No paid frontier org key was available for this run; generating 30 seconds of commercial frontier video at ~`${RATE_CARD['frontier_video_per_second_est']}/s` would cost ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}`.",
+            f"- **Frontier Comparison (Unmeasured Estimate Only):** No paid commercial frontier video API key was available; published commercial video API pricing (~`${RATE_CARD['frontier_video_per_second_est']}/s`) implies ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}` for 30s of generated video vs. `${total_list:.4f}` list equivalent (`$0.00` actual) for this entire film.",
             "",
         ]
     )
