@@ -324,6 +324,16 @@ def test_wan_cache_key_independent_of_slot_duration_and_balanced_subtitles(tmp_p
                 assert len(ch.split()) >= 3, f"Tiny orphan chunk in {sh['id']}: {ch!r}"
                 assert all(len(ln) <= 38 for ln in ch_lines)
 
+    # Regression: quoted sentence ending ('!" ') must split cleanly without stranding next word
+    quoted_s06 = (
+        'Right away, my eldest sister shouted, "Open Facebook for me!" '
+        "None of us knew what it was—we laughed until midnight trying anyway."
+    )
+    q_chunks = wrap_subtitle_lines(quoted_s06, max_chars=38, max_lines=2)
+    assert len(q_chunks) == 2
+    assert q_chunks[0].endswith('"Open Facebook for me!"'), f"Bad quote split: {q_chunks!r}"
+    assert q_chunks[1].startswith("None of us"), f"Bad quote split: {q_chunks!r}"
+
     # Measured runtime validation catches narration overrun past 90s
     import pytest
     from pipeline.contract import ContractError

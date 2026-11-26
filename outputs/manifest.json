@@ -668,16 +668,16 @@
     "assemble:v916": {
       "stage": "assemble",
       "item_id": "v916",
-      "cache_key": "3fe7d7db8f488700",
+      "cache_key": "a6945b4079548109",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_9x16.mp4",
-          "sha256": "02b11913798962f15303fd9e74c637fa16780afa8dbcc778cb9fb55cf4111119"
+          "sha256": "677e70816c7814f458327261f462a4135b52f0e1193f621d9143f28d8d5bbbeb"
         }
       ],
-      "run_id": "r20261126T095128Z-f409bb",
-      "updated_at": "2026-11-26T09:52:53.118414+00:00",
+      "run_id": "r20261126T125638Z-086145",
+      "updated_at": "2026-11-26T12:58:04.348771+00:00",
       "extra": {
         "duration_s": 88.88,
         "lufs": -14.27,
@@ -687,16 +687,16 @@
     "assemble:h169": {
       "stage": "assemble",
       "item_id": "h169",
-      "cache_key": "466c79abdd8cbe4e",
+      "cache_key": "f01c11c700f59b3f",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_16x9.mp4",
-          "sha256": "1414bb5b2a970909778cc907a68ca97edde54d1b83fd4eb90e6329e8e7648c87"
+          "sha256": "fc4055d5a734f2d0f263124b74e6d29a96ed56f006da129cf898e3a24cb966df"
         }
       ],
-      "run_id": "r20261126T095128Z-f409bb",
-      "updated_at": "2026-11-26T09:53:52.539855+00:00",
+      "run_id": "r20261126T125638Z-086145",
+      "updated_at": "2026-11-26T12:59:09.539368+00:00",
       "extra": {
         "duration_s": 88.88,
         "lufs": -14.27,
@@ -704,5 +704,5 @@
       }
     }
   },
-  "updated_at": "2026-11-26T09:53:52.539876+00:00"
+  "updated_at": "2026-11-26T12:59:09.539396+00:00"
 }

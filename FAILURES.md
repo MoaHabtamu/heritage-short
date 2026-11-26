@@ -53,7 +53,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Symptom / Error:** All 4 `s06` candidates reproduced the bright neutral-parchment portrait of `boy_golden.jpg` verbatim (`image_stats.mean 172.0–175.7` in `runs.jsonl`) instead of generating the warm dim 6-person family scene in the living room (`mean 66.7–99.1` after fix).
 - **Root Cause:** Passing two neutral-parchment portrait reference sheets (`refs: ["dad", "boy"]`) into a complex 6-person monitor-POV prompt caused the 4B image-conditioning branch to over-attend to the portrait reference background and ignore the scene prompt (similarly, 2 of 4 `s05` candidates leaked parchment backgrounds, while `s05 #3` kept the full living room).
 - **Resolution / Workaround:** Switched `s06` to `refs: []` with explicit continuity props and clothing anchors (matching `s03`, which produced 4/4 cohesive living-room group shots), and regenerated **only** `s06` via `make stage STAGE=keyframes ONLY=s06` (8/9 other shots remained cache hits).
-- **Time Lost & Lesson:** ~1 minute. On 4B reference-conditioned diffusion models, reserve portrait refs for 1–2 person close/medium portraits (`s01`, `s05`, `s08`, `s09`) and use scene-anchored text prompts for 6-person group shots (`s03`, `s06`) and hands-only inserts (`s02`, `s04`, `s07`).
+- **Time Lost & Lesson:** ~1 minute. On 4B reference-conditioned diffusion models, reserve portrait refs for 1–2 person close/medium portraits (`s05`, `s08`, `s09`) and use scene-anchored text prompts for 6-person group shots (`s01`, `s03`, `s06`) and hands-only inserts (`s02`, `s04`, `s07`).
 
 ---
 

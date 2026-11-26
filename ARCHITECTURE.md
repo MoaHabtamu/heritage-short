@@ -2,7 +2,7 @@
 
 ## 1. Stage DAG & Contract Boundaries
 
-Every stage reads `storyboard.json` (validated first against `schema/storyboard.schema.json` plus semantic invariants in `pipeline/contract.py`) and writes content-addressed artifacts tracked in `outputs/manifest.json`.
+Every stage reads `storyboard.json` (validated first against `schema/storyboard.schema.json` — including required `consent_ref` pointers, while actual human consent approval is recorded in `ETHICS.md` — plus semantic invariants in `pipeline/contract.py`) and writes content-addressed artifacts tracked in `outputs/manifest.json`.
 
 ```mermaid
 flowchart LR
@@ -42,7 +42,7 @@ Generating keyframes at `1024×1024` and Wan clips at `640×640` preserves **56.
 1. Each narration WAV is normalized to `-16 LUFS` (48 kHz mono) and placed on the timeline via `adelay`.
 2. Score trailing silence is trimmed (`areverse,silenceremove,areverse`) so the end card is never silent, normalized to `-24 LUFS` with a `-3 dB` EQ dip at `2 kHz` for vocal clarity, and shaped by `music.cues[].gain_db` before a `2.0s` final fade-out.
 3. `sidechaincompress` ducks music under narration (`threshold=0.02, ratio=6, attack=300ms, release=1500ms`).
-4. **Two-pass `loudnorm`** masters the combined mix to `-14 LUFS`, **`-1.5 dBTP`** (leaving inter-sample headroom so post-AAC true peak stays strictly `<= -1.0 dBTP`, measured `-1.28 dBTP`), `LRA=11`, verified again after AAC encoding.
+4. **Two-pass `loudnorm`** masters the combined mix to `-14 LUFS`, **`-1.5 dBTP`** (leaving inter-sample headroom so post-AAC true peak stays `<= -1.0 dBTP`, measured `-1.03 dBTP` on `rev 3` after the GPA re-take, `-1.28 dBTP` on `rev 2`), `LRA=11`, verified again after AAC encoding.
 5. **Wan 2.2 tail continuation & broadcast color:** Short 81-frame (`3.375s`) Wan clips are gently slowed up to `1.65×` (`framerate=fps=24`), then extended to the exact narration slot via a pixel-matched `1.00 → 1.07` Ken Burns push-in from the final Wan frame instead of a static `tpad` freeze. All segments and exports encode in broadcast `yuv420p` (`tv` / `bt709`).
 6. Separate `v916.ass` and `h169.ass` files burn lossless, balanced 1–2 line English subtitles (`<= 38` chars/line, zero single-word orphans) using bundled OFL fonts (`assets/fonts/`) inside platform-safe margins.
 

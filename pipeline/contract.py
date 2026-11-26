@@ -96,8 +96,12 @@ def wrap_subtitle_lines(text: str, max_chars: int = 40, max_lines: int = 2) -> l
         if fitted is not None:
             return [fitted]
 
-    # Split at strong sentence boundaries first (periods, !, ?, ;, em-dash), grouping when they fit
-    clauses = [c.strip() for c in re.split(r"(?<=[.!?—;])\s+", cleaned) if c.strip()]
+    # Split at strong sentence boundaries (including closing quotes like '!" '), grouping when they fit
+    clauses = [
+        c.strip()
+        for c in re.split(r'(?<=[.!?—;])\s+|(?<=[.!?—;]["”\'\u2019])\s+', cleaned)
+        if c.strip()
+    ]
     grouped: list[str] = []
     cur = ""
     for cl in clauses:

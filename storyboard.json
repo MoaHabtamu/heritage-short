@@ -588,7 +588,7 @@
       303
     ],
     "selected_seed": 101,
-    "selection_reason": "Selected seed 101 after acoustic + audition comparison of all 3 Kaggle T4 ACE-Step 1.5 candidates (E09): seed 101 had the steadiest dynamic range (I=-16.98 LUFS, LRA=4.6 LU, 85.34s active audio before trailing silence) vs seed 202 (I=-17.47, LRA=8.5 LU) and seed 303 (I=-16.84, LRA=6.8 LU), sitting smoothly under dense Amharic narration without pumping the sidechain ducker and covering the full 85.0s film + end card with zero loop seam.",
+    "selection_reason": "Selected seed 101 after acoustic + audition comparison of all 3 Kaggle T4 ACE-Step 1.5 candidates (E09): seed 101 had the steadiest dynamic range (I=-16.98 LUFS, LRA=4.6 LU, 85.34s active audio before trailing silence) vs seed 202 (I=-17.47, LRA=8.5 LU) and seed 303 (I=-16.84, LRA=6.8 LU), sitting smoothly under dense Amharic narration without pumping the sidechain ducker and covering the full 88.9s film + end card via bounded pitch-preserving atempo with zero loop seam.",
     "cues": [
       {
         "id": "m1",

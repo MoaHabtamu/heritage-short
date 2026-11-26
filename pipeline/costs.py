@@ -89,7 +89,7 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
         "",
         "## Summary",
         "",
-        f"- **Total AI model / GPU attempts:** {len(model_records)} (plus {len(local_records)} deterministic local FFmpeg rows)",
+        f"- **Total logged non-local AI/GPU attempts:** {len(model_records)} (includes API retries, orchestration failures, and combined ceiling TTS+ASR rows; plus {len(local_records)} deterministic local FFmpeg rows)",
         f"- **Total GPU inference minutes (Kaggle T4):** {total_gpu_min:.2f} min (plus {orch_min:.2f} min failed Kaggle batch setup/orchestration overhead)",
         f"- **Actual out-of-pocket spend:** `${total_actual:.4f}` (100% free tier)",
         f"- **List-price equivalent (open/free stack):** `${total_list:.4f}`",
@@ -124,7 +124,7 @@ def generate_costs_md(runs_path: Path = DEFAULT_RUNS_PATH, out_path: Path | None
             f"- **Cloudflare Workers AI (`flux-2-klein-4b`):** `${RATE_CARD['cloudflare_flux2_klein_4b_per_512_tile']}` per 512x512 output tile (10,000 free Neurons/day).",
             f"- **Google AI Studio (`Gemini Flash` / `Gemini TTS`):** Free tier (`$0.00`); list equivalent `${RATE_CARD['gemini_tts_per_1k_chars']}/1k chars` (TTS) and `${RATE_CARD['gemini_flash_per_1k_input_tokens']}/${RATE_CARD['gemini_flash_per_1k_output_tokens']}` per 1k in/out tokens.",
             f"- **Kaggle GPU (NVIDIA T4):** Free weekly quota (`$0.00`); list equivalent benchmarked against GCP on-demand T4 (`${RATE_CARD['cloud_t4_per_gpu_hour']}/GPU-hour`).",
-            f"- **Frontier Comparison (Unmeasured Estimate Only):** No paid commercial frontier video API key was available; published commercial video API pricing (~`${RATE_CARD['frontier_video_per_second_est']}/s`) implies ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}` for 30s of generated video vs. `${total_list:.4f}` list equivalent (`$0.00` actual) for this entire film.",
+            f"- **Frontier Comparison (Unmeasured Estimate Only):** No paid commercial frontier video API key was available; published commercial video API pricing (~`${RATE_CARD['frontier_video_per_second_est']}/s`) implies ~`${30 * RATE_CARD['frontier_video_per_second_est']:.2f}` for 30s of commercial video (or ~`${13.5 * RATE_CARD['frontier_video_per_second_est']:.2f}` for the 13.5s of Wan 2.2 clips we generated) vs. `${total_list:.4f}` list equivalent (`$0.00` actual) for this entire project.",
             "",
         ]
     )
