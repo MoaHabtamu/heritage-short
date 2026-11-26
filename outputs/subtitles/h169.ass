@@ -10,7 +10,7 @@ Style: Default,Noto Sans,44,&H00FFFFFF,&H000000FF,&H90000000,&H90000000,0,0,0,0,
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.35,0:00:07.60,Default,,0,0,0,,When I was nine, every evening we\Nfought for a turn on our one computer.
+Dialogue: 0,0:00:00.35,0:00:07.34,Default,,0,0,0,,When I was nine, every evening we\Nfought for a turn on our one computer.
 Dialogue: 0,0:00:08.45,0:00:13.39,Default,,0,0,0,,Until one night, Dad came\Nhome grinning like a kid
 Dialogue: 0,0:00:13.39,0:00:18.73,Default,,0,0,0,,with a tiny CDMA modem,\Neager to show us the internet.
 Dialogue: 0,0:00:19.55,0:00:22.04,Default,,0,0,0,,For once, nobody argued.

@@ -4,19 +4,19 @@
     "narration:s01": {
       "stage": "narration",
       "item_id": "s01",
-      "cache_key": "85867b2fe0c8632c",
+      "cache_key": "3ff83f7384fbdbb9",
       "engine": "gemini-3.8-flash-tts",
       "files": [
         {
-          "path": "outputs/narration/s01_85867b2fe0c8632c.wav",
-          "sha256": "62fee42b64e66f107ec7e95488d61c204a8e7ba42ba15510a6ba913d6d12d83c"
+          "path": "outputs/narration/s01_3ff83f7384fbdbb9.wav",
+          "sha256": "58d20a67369c40eed368c87263bd1fe568e3dfeecb100b05ba7829d60bf43a2a"
         }
       ],
-      "run_id": "r20261125T214838Z-c4d0de",
-      "updated_at": "2026-11-25T21:48:44.593830+00:00",
+      "run_id": "r20261126T133730Z-47535f",
+      "updated_at": "2026-11-26T13:37:35.933450+00:00",
       "extra": {
-        "duration_s": 7.25,
-        "spoken_text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ላይ ተራ እንሻማ ነበር።"
+        "duration_s": 6.99,
+        "spoken_text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ተራ እንከራከር ነበር።"
       }
     },
     "narration:s02": {
@@ -668,41 +668,41 @@
     "assemble:v916": {
       "stage": "assemble",
       "item_id": "v916",
-      "cache_key": "a6945b4079548109",
+      "cache_key": "e43741a42ac56901",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_9x16.mp4",
-          "sha256": "677e70816c7814f458327261f462a4135b52f0e1193f621d9143f28d8d5bbbeb"
+          "sha256": "a80436ac70a4f2e2aaf7b60b4fff012dbca31ae1708e3d11cadfd031cb1726e9"
         }
       ],
-      "run_id": "r20261126T125638Z-086145",
-      "updated_at": "2026-11-26T12:58:04.348771+00:00",
+      "run_id": "r20261126T133812Z-08c1dd",
+      "updated_at": "2026-11-26T13:39:39.095073+00:00",
       "extra": {
         "duration_s": 88.88,
-        "lufs": -14.27,
-        "true_peak_db": -1.03
+        "lufs": -14.25,
+        "true_peak_db": -1.27
       }
     },
     "assemble:h169": {
       "stage": "assemble",
       "item_id": "h169",
-      "cache_key": "f01c11c700f59b3f",
+      "cache_key": "ca4a58b24897e7b7",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_16x9.mp4",
-          "sha256": "fc4055d5a734f2d0f263124b74e6d29a96ed56f006da129cf898e3a24cb966df"
+          "sha256": "b9fb6841399cfe86dd0e1bee428c7f3c1b7f6e42240d3585afab7c41be4381b9"
         }
       ],
-      "run_id": "r20261126T125638Z-086145",
-      "updated_at": "2026-11-26T12:59:09.539368+00:00",
+      "run_id": "r20261126T133812Z-08c1dd",
+      "updated_at": "2026-11-26T13:40:41.008952+00:00",
       "extra": {
         "duration_s": 88.88,
-        "lufs": -14.27,
-        "true_peak_db": -1.03
+        "lufs": -14.25,
+        "true_peak_db": -1.27
       }
     }
   },
-  "updated_at": "2026-11-26T12:59:09.539396+00:00"
+  "updated_at": "2026-11-26T13:40:41.008981+00:00"
 }

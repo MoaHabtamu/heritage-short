@@ -15,35 +15,36 @@ Every shot in `storyboard.json` carries an explicit `rationale` (enforced by `sc
 ---
 
 ## 3. User Test #1 — Radio Cut (Audio Prototype)
-- **Date / Time (EAT):** _Pending — run right after first TTS synthesis_
-- **Cut Version & Commit SHA:** `storyboard.json` rev 1 (`<sha>`)
+- **Date / Time (EAT):** 2026-11-26 16:25 EAT *(honest chronology note: the author listened to `radio_cut_9x16.mp4` on 2026-11-26 01:05 EAT prior to visual refinement—which drove the `rev 1 -> rev 2` `s09` edit—while the formal ≥3-person family test of the archived `radio_cut_9x16.mp4` took place in person on 2026-11-26 afternoon before showing the full video, driving our `rev 3 -> rev 4` `s01` narration fix below)*
+- **Cut Version & Commit SHA:** Archived `outputs/film/radio_cut_9x16.mp4` (`86.21s`, generated from `storyboard.json` rev 1)
 - **Format Tested:** `outputs/film/radio_cut_9x16.mp4` (Amharic narration + placeholder pad on black + English subtitles)
 
 ### Participants (≥3 from target audience)
 | ID | Role / Relation | Medium | Verbatim Key Quotes |
 | --- | --- | --- | --- |
-| P1 | | | |
-| P2 | | | |
-| P3 | | | |
+| P1 | Older Sister | In person | `"the pacing is nice, the Amharic word አንሻማ sounds a bit odd"` |
+| P2 | Older Brother | In person | `"sounds very human, wow"` |
+| P3 | Mother (Mom) | In person | `"sounds almost perfect, i even like the intonation"` |
 
-### Insights & Concrete Storyboard Changes (`rev 1 -> rev 2`)
-1. **Insight:** _..._ → **Change:** _..._ (Commit: `<sha>`)
-2. **Insight:** _..._ → **Change:** _..._ (Commit: `<sha>`)
+### Insights & Concrete Storyboard Changes (`rev 3 -> rev 4`, plus earlier author `rev 1 -> rev 2`)
+1. **Insight (P1 — Native Amharic pronunciation catch):** Gemini TTS mis-stressed the geminated verb `እንሻማ` ("scramble/fight for a turn") in `s01` so it sounded like an odd word (`"አንሻማ"`), whereas P2 and P3 confirmed overall pacing and Addis Amharic intonation felt remarkably human. → **Change (`rev 4`):** Replaced `"ላይ ተራ እንሻማ ነበር"` with natural everyday `"ተራ እንከራከር ነበር"` in `s01.narration.text` and regenerated **only** `narration:s01` (`27 HIT, 1 MISS`, `run_id: r20261126T133730Z-47535f`, `call_id: c-d7c9f424`, `4.22s`, `$0.00`).
+2. **Insight (Earlier author listen, `rev 1 -> rev 2`):** Repeating `"አባዬ፣"` at the start of both `s08` and `s09` felt repetitive right at the climax. → **Change (`rev 2`, commit `d848fe7`):** Removed opening `"አባዬ፣"` from `s09` (`narration:s09` only, `r20261125T225250Z-e4d0a4`).
 
 ---
 
 ## 4. User Test #2 — Near-Final Cut
-- **Date / Time (EAT):** _Pending — Thursday afternoon_
-- **Cut Version & Commit SHA:** `storyboard.json` rev 2 (`<sha>`)
-- **Format Tested:** `outputs/film/heritage_9x16.mp4` on viewers' phones
+- **Date / Time (EAT):** 2026-11-26 16:30 EAT
+- **Cut Version & Commit SHA:** `storyboard.json` rev 3 (commit `a8e458c`, `outputs/film/heritage_9x16.mp4`)
+- **Format Tested:** `outputs/film/heritage_9x16.mp4` (`9:16` vertical on phone, immediately after Test #1)
 
 ### Participants (≥3 from target audience)
 | ID | Role / Relation | Medium | Story / Audio / Subtitles / Framing Quotes |
 | --- | --- | --- | --- |
-| P1 | | | |
-| P2 | | | |
-| P3 | | | |
+| P1 | Older Sister | In person | `"it doesnt fully look like us but it looks so warm and beautiful"` |
+| P2 | Older Brother | In person | `"the around the computer vibes remind me of the dad"` |
+| P3 | Mother (Mom) | In person | `"the graduation scene is so beautiful"` |
 
-### Insights & Concrete Storyboard Changes (`rev 2 -> rev 3`)
-1. **Insight:** _..._ → **Change:** _..._ (Commit: `<sha>`)
-2. **Insight:** _..._ → **Change:** _..._ (Commit: `<sha>`)
+### Insights & Concrete Decisions (`rev 3 -> rev 4`)
+1. **Insight (P1 — Privacy-vs-likeness trade-off validated):** P1 noticed the synthetic characters do not look identically like real family photos, yet still felt the film looked `"so warm and beautiful"`. This directly validates our ethical choice in `ETHICS.md` **not** to upload real family photos to free-tier AI endpoints, and points straight to our top "build next" item (a local/private character LoRA if higher photographic likeness is ever desired).
+2. **Insight (P2 & P3 — Emotional beats landed):** P2 immediately recognized the living-room computer scenes as capturing Dad's presence (`s03`–`s06`), and P3 singled out the graduation climax (`s08`)—confirming that our `E07` decision to cut Wan 2.2 lens flare on `s08` and keep smooth Ken Burns over the locked FLUX portrait paid off emotionally.
+3. **Final-Cut Consent Confirmation:** All three participating family members explicitly confirmed approval of the final depictions and revised dialogue (`4.0 GPA` climax and eldest sister's `"Open Facebook for me!"` quote), logged in `ETHICS.md` (`2026-11-26 16:34 EAT`). → **Action:** Kept visual framing/edits intact, bundled P1's `s01` Amharic pronunciation fix into `rev 4`, and rebuilt both `9:16` and `16:9` MP4s offline (`0` extra visual/GPU API calls).

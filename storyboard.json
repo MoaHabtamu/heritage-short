@@ -10,7 +10,7 @@
     "intent": "Warm nostalgic pride and gratitude—so my family laughs at how we started and my father feels deeply proud of what his quiet efforts sparked",
     "target_duration_s": 88.9,
     "fps": 24,
-    "revision": 3,
+    "revision": 4,
     "revisions": [
       {
         "rev": 1,
@@ -45,6 +45,15 @@
           "Regenerated s01 with two older braided Ethiopian sisters + brother + boy competing for the mouse and removed the premature CDMA modem spoiler via shot-level continuity_anchors",
           "Regenerated s09 as a three-quarter home portrait of Dad looking down at the glowing phone (not the camera) with family softly leaning behind him echoing s03, and extended the post-line hold",
           "Quoted eldest sister directly in s06 English subtitle ('Open Facebook for me!') and flipped end card hierarchy so 'For Dad — Beautiful Building Plan' leads above 'Made with AI'"
+        ]
+      },
+      {
+        "rev": 4,
+        "at": "2026-11-26T16:34:00+03:00",
+        "source": "in-person family User Test #1 & #2 (Sister P1, Brother P2, Mom P3)",
+        "changes": [
+          "Replaced 'ላይ ተራ እንሻማ ነበር' with 'ተራ እንከራከር ነበር' in s01 Amharic narration after Sister (P1) flagged that TTS made 'እንሻማ' sound odd ('አንሻማ'); regenerated narration:s01 only (27 HIT, 1 MISS)",
+          "Kept visual/emotional framing unchanged after Brother (P2) confirmed the computer scenes evoked Dad and Mom (P3) praised the graduation climax, while documenting P1's likeness vs. warmth observation in DESIGN.md and ETHICS.md"
         ]
       }
     ]
@@ -188,7 +197,7 @@
         }
       },
       "narration": {
-        "text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ላይ ተራ እንሻማ ነበር።",
+        "text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ተራ እንከራከር ነበር።",
         "subtitle_en": "When I was nine, every evening we fought for a turn on our one computer.",
         "lead_in_s": 0.35
       },
