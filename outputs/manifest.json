@@ -130,19 +130,19 @@
     "narration:s08": {
       "stage": "narration",
       "item_id": "s08",
-      "cache_key": "9da4063cc1fb5593",
+      "cache_key": "71ae83452c401ee0",
       "engine": "gemini-3.8-flash-tts",
       "files": [
         {
-          "path": "outputs/narration/s08_9da4063cc1fb5593.wav",
-          "sha256": "2136276b59fc16baba5f6ea037e06d9f62a2ed8089a3ef6681c0d8e5408872ba"
+          "path": "outputs/narration/s08_71ae83452c401ee0.wav",
+          "sha256": "de8ad53cecafc1083200cc6a6d90190d5bff2f86075be36268ff1c561f664b52"
         }
       ],
-      "run_id": "r20261126T092020Z-5a8fce",
-      "updated_at": "2026-11-26T09:20:30.525068+00:00",
+      "run_id": "r20261126T095052Z-155894",
+      "updated_at": "2026-11-26T09:50:57.895235+00:00",
       "extra": {
-        "duration_s": 8.09,
-        "spoken_text": "አባዬ፣ በኮምፒውተር ሳይንስ ያገኘሁት አራት ነጥብ ዜሮ የጀመረው በዚያች አንድ ጣትህ ነው።"
+        "duration_s": 7.4,
+        "spoken_text": "አባዬ፣ በኮምፒውተር ሳይንስ ያገኘሁት አራት ነጥብ ዜሮ ጂፒኤ የጀመረው በዚያች አንድ ጣትህ ነው።"
       }
     },
     "narration:s09": {
@@ -668,41 +668,41 @@
     "assemble:v916": {
       "stage": "assemble",
       "item_id": "v916",
-      "cache_key": "46c0d08cb52944a3",
+      "cache_key": "3fe7d7db8f488700",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_9x16.mp4",
-          "sha256": "a5b7e439c1a7b72dd8b6713467fe28d943ced164e0f708f45b1c0a4d960431a4"
+          "sha256": "02b11913798962f15303fd9e74c637fa16780afa8dbcc778cb9fb55cf4111119"
         }
       ],
-      "run_id": "r20261126T094524Z-5e5169",
-      "updated_at": "2026-11-26T09:46:51.659629+00:00",
+      "run_id": "r20261126T095128Z-f409bb",
+      "updated_at": "2026-11-26T09:52:53.118414+00:00",
       "extra": {
         "duration_s": 88.88,
-        "lufs": -14.22,
-        "true_peak_db": -1.19
+        "lufs": -14.27,
+        "true_peak_db": -1.03
       }
     },
     "assemble:h169": {
       "stage": "assemble",
       "item_id": "h169",
-      "cache_key": "e7dfce3e7648a6b1",
+      "cache_key": "466c79abdd8cbe4e",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_16x9.mp4",
-          "sha256": "b41a178ccef5d2d57581b3117523c3663dbe172579f752523b25af6d981fb53d"
+          "sha256": "1414bb5b2a970909778cc907a68ca97edde54d1b83fd4eb90e6329e8e7648c87"
         }
       ],
-      "run_id": "r20261126T094524Z-5e5169",
-      "updated_at": "2026-11-26T09:47:52.814614+00:00",
+      "run_id": "r20261126T095128Z-f409bb",
+      "updated_at": "2026-11-26T09:53:52.539855+00:00",
       "extra": {
         "duration_s": 88.88,
-        "lufs": -14.22,
-        "true_peak_db": -1.19
+        "lufs": -14.27,
+        "true_peak_db": -1.03
       }
     }
   },
-  "updated_at": "2026-11-26T09:47:52.814646+00:00"
+  "updated_at": "2026-11-26T09:53:52.539876+00:00"
 }
