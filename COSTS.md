@@ -1,6 +1,6 @@
 # Measured Costs, Latency, and GPU Usage
 
-> Auto-generated from `runs.jsonl` on 2026-11-26 09:30 UTC.
+> Auto-generated from `runs.jsonl` on 2026-11-26 09:47 UTC.
 > Rate card date: `2026-11-25`.
 
 ## Summary
