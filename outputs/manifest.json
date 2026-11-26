@@ -1,0 +1,714 @@
+{
+  "version": 1,
+  "entries": {
+    "narration:s01": {
+      "stage": "narration",
+      "item_id": "s01",
+      "cache_key": "85867b2fe0c8632c",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s01_85867b2fe0c8632c.wav",
+          "sha256": "62fee42b64e66f107ec7e95488d61c204a8e7ba42ba15510a6ba913d6d12d83c"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:48:44.593830+00:00",
+      "extra": {
+        "duration_s": 7.25,
+        "spoken_text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ላይ ተራ እንሻማ ነበር።"
+      }
+    },
+    "narration:s02": {
+      "stage": "narration",
+      "item_id": "s02",
+      "cache_key": "9635fea42aa21f18",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s02_9635fea42aa21f18.wav",
+          "sha256": "dd45691a3360e267a9bb7ad65cc5e9ca2a64a76082e34093f07070d80327ab0d"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:48:49.722651+00:00",
+      "extra": {
+        "duration_s": 10.28,
+        "spoken_text": "አንድ ምሽት ግን አባዬ እንደ ልጅ ፈገግ እያለ ትንሽ የሲዲኤምኤ ሞደም ይዞ መጣ። ኢንተርኔት ሊያሳየን ጓጉቶ ነበር።"
+      }
+    },
+    "narration:s03": {
+      "stage": "narration",
+      "item_id": "s03",
+      "cache_key": "f10a80c18903858c",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s03_f10a80c18903858c.wav",
+          "sha256": "921414a1b4253684569c3256512b4c34f77b41e84533aa74b1f0f9819f0d7178"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:48:54.561493+00:00",
+      "extra": {
+        "duration_s": 10.37,
+        "spoken_text": "ለመጀመሪያ ጊዜ ማንም አልተጣላም። እማዬ፣ እህቶቼ፣ ወንድሜና እኔ ከወንበሩ ጀርባ ተሰብስበን በጉጉት ጠበቅን።"
+      }
+    },
+    "narration:s04": {
+      "stage": "narration",
+      "item_id": "s04",
+      "cache_key": "f591b8b981620ee6",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s04_f591b8b981620ee6.wav",
+          "sha256": "bb3a4bb33539f5f003834566831f7251bea996bc8447dc5ea2843f43b4052069"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:48:59.095315+00:00",
+      "extra": {
+        "duration_s": 8.98,
+        "spoken_text": "በኮንስትራክሽን ስለሚሠራ የሕንፃ ዲዛይን ሐሳብ ለማግኘት፣ በአንድ ጣቱ \"beautiful building plan\" ብሎ ጻፈ።"
+      }
+    },
+    "narration:s05": {
+      "stage": "narration",
+      "item_id": "s05",
+      "cache_key": "26d804396ee90f81",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s05_26d804396ee90f81.wav",
+          "sha256": "28dae2e2a7e3a375069d5a636cc14853f4c9b2e5ec09444ce1008187ff7fd6ff"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:49:04.935477+00:00",
+      "extra": {
+        "duration_s": 7.57,
+        "spoken_text": "የጠበቀው ፕላን አልመጣም፤ ይልቁንም የዓለም ድንቅ ሕንፃዎች ቀስ በቀስ ስክሪኑን ሞሉት።"
+      }
+    },
+    "narration:s06": {
+      "stage": "narration",
+      "item_id": "s06",
+      "cache_key": "c08a39fd86db6627",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s06_c08a39fd86db6627.wav",
+          "sha256": "e5a8a186fac49682dfe0ebf84c2754597cfb706ac3d253b18bc070e9d6d3bcaf"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:50:11.216081+00:00",
+      "extra": {
+        "duration_s": 8.39,
+        "spoken_text": "ወዲያው ትልቋ እህቴ \"ፌስቡክ ክፈቱልኝ!\" አለች። ምን እንደሆነ ማንም ባያውቅም፣ እስከ እኩለ ሌሊት እየሳቅን ሞከርን።"
+      }
+    },
+    "narration:s07": {
+      "stage": "narration",
+      "item_id": "s07",
+      "cache_key": "7b9499a1ac24e165",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s07_7b9499a1ac24e165.wav",
+          "sha256": "c4f7ec698ee807282020bc92aab5cb8153bc949f78bb192eafaeb3265bb85dbd"
+        }
+      ],
+      "run_id": "r20261125T214838Z-c4d0de",
+      "updated_at": "2026-11-25T21:50:16.459448+00:00",
+      "extra": {
+        "duration_s": 4.22,
+        "spoken_text": "ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በኮድ።"
+      }
+    },
+    "narration:s08": {
+      "stage": "narration",
+      "item_id": "s08",
+      "cache_key": "5e2e18119738f641",
+      "engine": "gemini-3.8-flash-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s08_5e2e18119738f641.wav",
+          "sha256": "752943befd929138e5cd166856cd1590ac99970b69dd7d4edd17561da1e62879"
+        }
+      ],
+      "run_id": "r20261125T215119Z-fff0cc",
+      "updated_at": "2026-11-25T21:51:26.275382+00:00",
+      "extra": {
+        "duration_s": 9.22,
+        "spoken_text": "አባዬ፣ በኮምፒውተር ሳይንስ በአራት ነጥብ ዜሮ የተመረቅኩት፣ ልፋትህን ለማክበርና እንድትኮራብኝ ነው።"
+      }
+    },
+    "narration:s09": {
+      "stage": "narration",
+      "item_id": "s09",
+      "cache_key": "1d869c6465edfdc4",
+      "engine": "gemini-3.8-flash-lite-tts",
+      "files": [
+        {
+          "path": "outputs/narration/s09_1d869c6465edfdc4.wav",
+          "sha256": "f7ea1009310f0bc056294d299b29d2224b5ed25d53451b871db29a6c0cd283fd"
+        }
+      ],
+      "run_id": "r20261125T225250Z-e4d0a4",
+      "updated_at": "2026-11-25T22:52:54.919364+00:00",
+      "extra": {
+        "duration_s": 5.53,
+        "spoken_text": "ያንን የሕንፃ ፕላን ባላገኝልህም፣ ይኸው ይህን ፊልም ገንብቼልሃለሁ።"
+      }
+    },
+    "keyframes:s01": {
+      "stage": "keyframes",
+      "item_id": "s01",
+      "cache_key": "c65c141899f6c6ae",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "files": [
+        {
+          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c0.jpg",
+          "sha256": "d2e724acbd327cdfd6a8c61bad1656cf0dcd5397151bdeb61ab96cb72929d61e"
+        },
+        {
+          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c1.jpg",
+          "sha256": "049719598e2862f4886ed3408b9e44628b9451a25d4b039c77c79f6901947afb"
+        },
+        {
+          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c2.jpg",
+          "sha256": "c7ee210fd405e892b78ad2b59c772075f39d17cf72ba7fee95e66503172dd446"
+        },
+        {
+          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c3.jpg",
+          "sha256": "8d47e81519c7cf54149c358e7764a12444fe6154e6dd71c8b0db3a33bfa6340c"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:30:47.047643+00:00",
+      "extra": {
+        "similarities_vs_ref0": [
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2357
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2199
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2043
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2315
+          }
+        ]
+      }
+    },
+    "keyframes:s02": {
+      "stage": "keyframes",
+      "item_id": "s02",
+      "cache_key": "d01aada3ffb85dcd",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "files": [
+        {
+          "path": "outputs/keyframes/s02/d01aada3ffb85dcd_c0.jpg",
+          "sha256": "c7ff90726869ed72dc1b8ce0a7c2c1bfea152ccf466f941472d475489f859d9d"
+        },
+        {
+          "path": "outputs/keyframes/s02/d01aada3ffb85dcd_c1.jpg",
+          "sha256": "ee45e039fdbda14ffbeebf9f3e2afec485d4221f66a71e669c8fbe61c75d20ab"
+        },
+        {
+          "path": "outputs/keyframes/s02/d01aada3ffb85dcd_c2.jpg",
+          "sha256": "99fb1cd3aed3c96ab244faf5812d3381cda7e6b7894bc7ae74ea93a223aeb944"
+        },
+        {
+          "path": "outputs/keyframes/s02/d01aada3ffb85dcd_c3.jpg",
+          "sha256": "e0da822bb3f620330b046bc50392a9a54051a590702c4ea16167bf593626ae38"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:31:36.416352+00:00"
+    },
+    "keyframes:s03": {
+      "stage": "keyframes",
+      "item_id": "s03",
+      "cache_key": "54786419ec05e9e4",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "files": [
+        {
+          "path": "outputs/keyframes/s03/54786419ec05e9e4_c0.jpg",
+          "sha256": "d298752f45d4dc5878f81cce475bba612c25a94953a0d16d73b621e1159cfdb1"
+        },
+        {
+          "path": "outputs/keyframes/s03/54786419ec05e9e4_c1.jpg",
+          "sha256": "4ca2cc4b6d5f68a4df70b9cfc907695d7b7cfb040ab0d41157a4b778091a6cee"
+        },
+        {
+          "path": "outputs/keyframes/s03/54786419ec05e9e4_c2.jpg",
+          "sha256": "b58517fed080e4c7221896f12b6dc4ea1d126979367ecfb6fe51ac6164506a77"
+        },
+        {
+          "path": "outputs/keyframes/s03/54786419ec05e9e4_c3.jpg",
+          "sha256": "f4fe8af8406c70a5ff1242c0e670d093f0ab4179bab9983289d2225ab08db8bf"
+        }
+      ],
+      "run_id": "r20261126T070411Z-dc6c8a",
+      "updated_at": "2026-11-26T07:05:10.547223+00:00",
+      "extra": {
+        "candidate_engines": [
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only"
+        ]
+      }
+    },
+    "keyframes:s04": {
+      "stage": "keyframes",
+      "item_id": "s04",
+      "cache_key": "368b255782efbcd1",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "files": [
+        {
+          "path": "outputs/keyframes/s04/368b255782efbcd1_c0.jpg",
+          "sha256": "12db9c22fcb86e70ff694d0c808958229bf79d561d2a73f22c1986d6e1dc2e7b"
+        },
+        {
+          "path": "outputs/keyframes/s04/368b255782efbcd1_c1.jpg",
+          "sha256": "c6ecc635b20d17cee4c0b0a830f99014e06dac2813a2dddde153714de987003a"
+        },
+        {
+          "path": "outputs/keyframes/s04/368b255782efbcd1_c2.jpg",
+          "sha256": "38f336e2d40386482f25842bdd152085d391e7f509a63091f3592f978f603415"
+        },
+        {
+          "path": "outputs/keyframes/s04/368b255782efbcd1_c3.jpg",
+          "sha256": "315137b4ca01eb849dcfc842f0c4e96e97146f681bcc92d8dff7d3f0b6e517b4"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:33:27.332260+00:00"
+    },
+    "keyframes:s05": {
+      "stage": "keyframes",
+      "item_id": "s05",
+      "cache_key": "535a4b921d8eb06b",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "files": [
+        {
+          "path": "outputs/keyframes/s05/535a4b921d8eb06b_c0.jpg",
+          "sha256": "638bfe35b229a275c0f955a6ff226d35d868c12b28d14c080dda9c50059dcec5"
+        },
+        {
+          "path": "outputs/keyframes/s05/535a4b921d8eb06b_c1.jpg",
+          "sha256": "8ada6a5ebe28f68980e225a07373ca49b30d374d3f12a24f2d0502442cefc84c"
+        },
+        {
+          "path": "outputs/keyframes/s05/535a4b921d8eb06b_c2.jpg",
+          "sha256": "5473f96a6e6579fceea34848352438f24b6563eae06504d318227ffce75721a8"
+        },
+        {
+          "path": "outputs/keyframes/s05/535a4b921d8eb06b_c3.jpg",
+          "sha256": "5ccf926f2afae01e73a48e16a070a2fb238bfef5e2545cacdffee950ab82e478"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:34:04.331983+00:00",
+      "extra": {
+        "similarities_vs_ref0": [
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2734
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.4852
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.5959
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.32
+          }
+        ]
+      }
+    },
+    "keyframes:s06": {
+      "stage": "keyframes",
+      "item_id": "s06",
+      "cache_key": "52c03665a6ef556e",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "files": [
+        {
+          "path": "outputs/keyframes/s06/52c03665a6ef556e_c0.jpg",
+          "sha256": "c53e3058552ca34bf9f09cbf80f74f06c2ec7dac35df2c18241d9e699a703897"
+        },
+        {
+          "path": "outputs/keyframes/s06/52c03665a6ef556e_c1.jpg",
+          "sha256": "db4939fb9fb57f1410137f33100651c62d741c5f1ddad7db7a5ec78f58b67a19"
+        },
+        {
+          "path": "outputs/keyframes/s06/52c03665a6ef556e_c2.jpg",
+          "sha256": "29e6a69e50857ee80befffb5ff86ad3739457d5ec61a6b86091be00eee72b0a8"
+        },
+        {
+          "path": "outputs/keyframes/s06/52c03665a6ef556e_c3.jpg",
+          "sha256": "7420ece9fe306c41447e490e42f9d7cbd1af442ee70ed1e9d7945cbb2f5fd21f"
+        }
+      ],
+      "run_id": "r20261126T054722Z-7c4a20",
+      "updated_at": "2026-11-26T05:48:12.961405+00:00",
+      "extra": {
+        "candidate_engines": [
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only"
+        ]
+      }
+    },
+    "keyframes:s07": {
+      "stage": "keyframes",
+      "item_id": "s07",
+      "cache_key": "4ea2c1bc7266e74d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "files": [
+        {
+          "path": "outputs/keyframes/s07/4ea2c1bc7266e74d_c0.jpg",
+          "sha256": "9a8776b40cbf1d70bac8910478560e3914cb23ee3f3f53c4c4a73416f1d9a54d"
+        },
+        {
+          "path": "outputs/keyframes/s07/4ea2c1bc7266e74d_c1.jpg",
+          "sha256": "02d0856e2caa195ed8e640bde0057ca4c6ae8bc1c02a37649badbdb26e3ac577"
+        },
+        {
+          "path": "outputs/keyframes/s07/4ea2c1bc7266e74d_c2.jpg",
+          "sha256": "5dc8b4b6086e2a3b8fa0cf72bae095f6fdff9ac49af2dc285aaa1aff59c84f73"
+        },
+        {
+          "path": "outputs/keyframes/s07/4ea2c1bc7266e74d_c3.jpg",
+          "sha256": "6d9852c2fe77b89654ff90b8b69bbb95d72e7928cf05b228fabde44d23072f4a"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:35:17.401013+00:00"
+    },
+    "keyframes:s08": {
+      "stage": "keyframes",
+      "item_id": "s08",
+      "cache_key": "346320eebdd3945d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "files": [
+        {
+          "path": "outputs/keyframes/s08/346320eebdd3945d_c0.jpg",
+          "sha256": "8674e2644f0d403d71997b9dd44822817f659f864efe04a980d7b154270b9b5e"
+        },
+        {
+          "path": "outputs/keyframes/s08/346320eebdd3945d_c1.jpg",
+          "sha256": "d455fa5e8b951f886df085eac79e162694e170af9ea7352c54a33ea075e821bb"
+        },
+        {
+          "path": "outputs/keyframes/s08/346320eebdd3945d_c2.jpg",
+          "sha256": "e2bd3d469d59d22b34167614a61810fdcbffde670f4d60bd3b24bef04d578728"
+        },
+        {
+          "path": "outputs/keyframes/s08/346320eebdd3945d_c3.jpg",
+          "sha256": "bb651b7aa823bcd1a28709e209f468074a9ff9f70eb822cd3eb225f8d55782b2"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:35:48.767738+00:00",
+      "extra": {
+        "similarities_vs_ref0": [
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.35
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.3753
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.367
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.3648
+          }
+        ]
+      }
+    },
+    "keyframes:s09": {
+      "stage": "keyframes",
+      "item_id": "s09",
+      "cache_key": "4622f44515392a0d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "files": [
+        {
+          "path": "outputs/keyframes/s09/4622f44515392a0d_c0.jpg",
+          "sha256": "bb35e4b4722a88ff752f61a56f214d8eeda8f7be6475ee07029f1305948d7fcc"
+        },
+        {
+          "path": "outputs/keyframes/s09/4622f44515392a0d_c1.jpg",
+          "sha256": "f479f87673606b340eaada9fb2740a74d894c2183ffcf015ff96461d133f0c3d"
+        },
+        {
+          "path": "outputs/keyframes/s09/4622f44515392a0d_c2.jpg",
+          "sha256": "92c94d9fa9dcab594f6e2f795e2c39383d50ed642eaaaba4ff5fd6acc86c16cf"
+        },
+        {
+          "path": "outputs/keyframes/s09/4622f44515392a0d_c3.jpg",
+          "sha256": "e46f8038064fef033933d5737a36afd30e8730e4349341ab9b6b858cd6464fe7"
+        }
+      ],
+      "run_id": "r20261125T223022Z-ae303f",
+      "updated_at": "2026-11-25T22:36:13.931193+00:00",
+      "extra": {
+        "similarities_vs_ref0": [
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2651
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2494
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2607
+          },
+          {
+            "method": "rgb_hist_cosine_48",
+            "score": 0.2702
+          }
+        ]
+      }
+    },
+    "shots:s01": {
+      "stage": "shots",
+      "item_id": "s01",
+      "cache_key": "50090de949b1b1f8",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s01_50090de949b1b1f8.mp4",
+          "sha256": "c3ef242a2d4b77e4b0a501b4868c84d79ec0bb63513b11fea1f8ae1fb6e0e7e8"
+        }
+      ],
+      "run_id": "r20261126T054853Z-e5f83b",
+      "updated_at": "2026-11-26T05:48:58.123822+00:00",
+      "extra": {
+        "duration_s": 8.083
+      }
+    },
+    "shots:s02": {
+      "stage": "shots",
+      "item_id": "s02",
+      "cache_key": "0719b52d0eddc625",
+      "engine": "wan",
+      "files": [
+        {
+          "path": "outputs/shots/s02_0719b52d0eddc625.mp4",
+          "sha256": "9f14409df6161fa1804a650a560ba1e70df67f9179d7e8f5ca69d8c464ff1318"
+        }
+      ],
+      "run_id": "r20261125T232502Z-f61016",
+      "updated_at": "2026-11-26T05:47:21.748198+00:00",
+      "extra": {
+        "duration_s": 3.375,
+        "source": "kaggle"
+      }
+    },
+    "shots:s03": {
+      "stage": "shots",
+      "item_id": "s03",
+      "cache_key": "4d3e12f2480bdde6",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s03_4d3e12f2480bdde6.mp4",
+          "sha256": "8c83b50f59b40bd63ff8bd17832954014082d9704b82afaba2348da3f06ff717"
+        }
+      ],
+      "run_id": "r20261126T070551Z-b437f7",
+      "updated_at": "2026-11-26T07:05:57.046834+00:00",
+      "extra": {
+        "duration_s": 11.208
+      }
+    },
+    "shots:s04": {
+      "stage": "shots",
+      "item_id": "s04",
+      "cache_key": "2a8dab8f2a8d2dc8",
+      "engine": "wan",
+      "files": [
+        {
+          "path": "outputs/shots/s04_2a8dab8f2a8d2dc8.mp4",
+          "sha256": "4fda98c8a924ae7919bc0abd6e2f87a78b65d86d5dca3e9c8158b8dd1ea0f696"
+        }
+      ],
+      "run_id": "r20261125T235413Z-03a94b",
+      "updated_at": "2026-11-26T05:47:21.751035+00:00",
+      "extra": {
+        "duration_s": 3.375,
+        "source": "kaggle"
+      }
+    },
+    "shots:s05": {
+      "stage": "shots",
+      "item_id": "s05",
+      "cache_key": "abb153d4fb188e67",
+      "engine": "wan",
+      "files": [
+        {
+          "path": "outputs/shots/s05_abb153d4fb188e67.mp4",
+          "sha256": "f2bf8fc5f1b719a6d79d7229db192c3e4b1d4ef3e701adade5b75a092ee23093"
+        }
+      ],
+      "run_id": "r20261125T235413Z-03a94b",
+      "updated_at": "2026-11-26T05:47:21.755427+00:00",
+      "extra": {
+        "duration_s": 3.375,
+        "source": "kaggle"
+      }
+    },
+    "shots:s06": {
+      "stage": "shots",
+      "item_id": "s06",
+      "cache_key": "51d3a22f2a9aecdf",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s06_51d3a22f2a9aecdf.mp4",
+          "sha256": "b7b6761a85b9f1e48bab927e97fb05db883962755fee5be370067144c4c9b334"
+        }
+      ],
+      "run_id": "r20261126T054853Z-e5f83b",
+      "updated_at": "2026-11-26T05:49:09.154556+00:00",
+      "extra": {
+        "duration_s": 9.208
+      }
+    },
+    "shots:s07": {
+      "stage": "shots",
+      "item_id": "s07",
+      "cache_key": "7616f98ce1c36726",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s07_7616f98ce1c36726.mp4",
+          "sha256": "7c6ccd4a14fb4565979ac1e8c09b81052aa4b74ed64468ad7951c040e843f2ef"
+        }
+      ],
+      "run_id": "r20261126T054853Z-e5f83b",
+      "updated_at": "2026-11-26T05:49:12.605077+00:00",
+      "extra": {
+        "duration_s": 5.5
+      }
+    },
+    "shots:s08": {
+      "stage": "shots",
+      "item_id": "s08",
+      "cache_key": "65c965336c1ad3ed",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s08_65c965336c1ad3ed.mp4",
+          "sha256": "74bbda0dd7b10c2cc4ccc3f67682356b22a674c84ed4361987d4baf05e4e5930"
+        }
+      ],
+      "run_id": "r20261126T054853Z-e5f83b",
+      "updated_at": "2026-11-26T05:49:17.656620+00:00",
+      "extra": {
+        "duration_s": 10.083
+      }
+    },
+    "shots:s09": {
+      "stage": "shots",
+      "item_id": "s09",
+      "cache_key": "6a7cec6a6365e77e",
+      "engine": "kenburns",
+      "files": [
+        {
+          "path": "outputs/shots/s09_6a7cec6a6365e77e.mp4",
+          "sha256": "0f034fc1ac485040a2a34670dc1744e1c53b0e38532901f492840108e511b487"
+        }
+      ],
+      "run_id": "r20261126T054853Z-e5f83b",
+      "updated_at": "2026-11-26T05:49:21.759865+00:00",
+      "extra": {
+        "duration_s": 7.5
+      }
+    },
+    "music:score": {
+      "stage": "music",
+      "item_id": "score",
+      "cache_key": "7c39d503c712a99e",
+      "engine": "ACE-Step/ACE-Step-1.5",
+      "files": [
+        {
+          "path": "outputs/music/score_7c39d503c712a99e_seed101.wav",
+          "sha256": "a3ac3ca919f3cf3dc94233c29660a713154c99b647005219054d4c39c5d0569e"
+        },
+        {
+          "path": "outputs/music/score_7c39d503c712a99e_seed202.wav",
+          "sha256": "419174de5b2d927708d876c76e147ead1fa0ab7594bedaea086177bdf1578b15"
+        },
+        {
+          "path": "outputs/music/score_7c39d503c712a99e_seed303.wav",
+          "sha256": "71249c99c353db081d9903463c3c1c8425ad45fe9bfe535dda89fbb63ba12fc0"
+        }
+      ],
+      "run_id": "r20261126T005624Z-1ba9ca",
+      "updated_at": "2026-11-26T01:01:05.101966+00:00"
+    },
+    "assemble:v916": {
+      "stage": "assemble",
+      "item_id": "v916",
+      "cache_key": "9f9c829ba13ea28e",
+      "engine": "ffmpeg",
+      "files": [
+        {
+          "path": "outputs/film/heritage_9x16.mp4",
+          "sha256": "7e5ceceb17f2055382d87f5b0f6085211b9517d596d96fde25ebac2170f7ce75"
+        }
+      ],
+      "run_id": "r20261126T070551Z-b437f7",
+      "updated_at": "2026-11-26T07:07:32.706703+00:00",
+      "extra": {
+        "duration_s": 84.96,
+        "lufs": -14.24,
+        "true_peak_db": -1.28
+      }
+    },
+    "assemble:h169": {
+      "stage": "assemble",
+      "item_id": "h169",
+      "cache_key": "37335c042f1c196e",
+      "engine": "ffmpeg",
+      "files": [
+        {
+          "path": "outputs/film/heritage_16x9.mp4",
+          "sha256": "1e2f6543bf730a92f596a5ba58fbc2103a3d2516188c986e97408c18cc394ffa"
+        }
+      ],
+      "run_id": "r20261126T070551Z-b437f7",
+      "updated_at": "2026-11-26T07:08:45.509935+00:00",
+      "extra": {
+        "duration_s": 84.96,
+        "lufs": -14.24,
+        "true_peak_db": -1.28
+      }
+    }
+  },
+  "updated_at": "2026-11-26T07:08:45.509954+00:00"
+}

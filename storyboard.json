@@ -8,9 +8,9 @@
     "subtitle_language": "en",
     "audience": "My father, mother, two older sisters, older brother, and Ethiopian friends/peers watching on mobile phones",
     "intent": "Warm nostalgic pride and gratitude—so my family laughs at how we started and my father feels deeply proud of what his quiet efforts sparked",
-    "target_duration_s": 74,
+    "target_duration_s": 85.0,
     "fps": 24,
-    "revision": 1,
+    "revision": 2,
     "revisions": [
       {
         "rev": 1,
@@ -19,7 +19,20 @@
         "changes": [
           "Scoped era props (CRT, lace cloth, CDMA modem) per location instead of global style block so modern and graduation shots have zero prompt leakage",
           "Added dad_now, narrator_adult, graduation_courtyard, and family_living_room_now to resolve Shot 8 age/daylight contradiction and replace Shot 9 window-reflection with a Shot 5 visual bookend",
-          "Trimmed Amharic narration ~20% to ~77s target (13s headroom under 90s ceiling), spelled out 4.0 in Amharic, switched narrator to male voice Charon, disabled double-prompt TTS batching, and upgraded Wan hero shots to 121 frames"
+          "Trimmed Amharic narration ~20% to ~77s target (13s headroom under 90s ceiling), spelled out 4.0 in Amharic, switched narrator to male voice Charon, disabled double-prompt TTS batching, and upgraded Wan hero shots to 121 frames (subsequently tuned to 81 frames on Tesla T4 in F06)"
+        ]
+      },
+      {
+        "rev": 2,
+        "at": "2026-11-26T08:46:00+03:00",
+        "source": "post-render craft & continuity fixes (author audio edit on s09 + 3-model SamCounscil Round 3 audit)",
+        "changes": [
+          "Removed repeated opening 'አባዬ፣' from s09 Amharic narration per author listening review (regenerated narration:s09 only)",
+          "Synced all 9 shot duration_s values to measured narration slots (82.0s narrative + 3.0s end card = 85.0s, fitting inside seed 101's 85.34s active musical phrase with zero loop seam and zero Ken Burns freeze tails)",
+          "Switched s08 graduation climax from Wan 2.2 to smooth Ken Burns on s08 #3 after Wan lens-flare washed out Dad's face and exited frame (E07)",
+          "Refined s03 and s06 prompts with explicit East African Ethiopian family features (rich warm brown skin, natural braided/coiled hair, clean-shaven Dad) so the full 6-person family matches across shots (E08)",
+          "Tuned s06 v916.focus_x (0.78) and s09 h169.focus_y (0.58) so zero faces are bisected in 9:16 and Dad's glowing phone stays visible in 16:9",
+          "Lowered mix.true_peak_db to -1.5 dBTP so post-AAC true peak stays strictly <= -1.0 dBTP, updated music cues to 85.0s timeline, and documented ACE-Step seed 101 selection metrics (E09)"
         ]
       }
     ]
@@ -30,7 +43,10 @@
     "continuity_anchors": [],
     "master": {
       "aspect": "1:1",
-      "size": [1024, 1024]
+      "size": [
+        1024,
+        1024
+      ]
     }
   },
   "characters": [
@@ -38,27 +54,30 @@
       "id": "dad",
       "name": "Dad (Late 2000s)",
       "fictional": false,
-      "description": "Warm Ethiopian father in his 40s who works in construction, neat short dark hair, kind expressive eyes, light worn earth-toned jacket over collared shirt, gentle weathered hands",
-      "ref_sheet_prompt": "Painterly stylized character portrait sheet of a warm Ethiopian father in his 40s with kind eyes, neat short hair, worn earth-toned jacket over collared shirt, warm smile, neutral parchment background, front and three-quarter view",
-      "ref_seed": 4201,
+      "description": "Warm East African Ethiopian father in his 40s who works in construction, rich warm brown skin, very short closely cropped tightly coiled black hair, kind expressive dark eyes, worn earth-toned jacket over collared shirt, gentle weathered hands",
+      "ref_sheet_prompt": "Hand-painted gouache storybook illustration portrait of a kind East African Ethiopian father in his 40s with rich warm brown skin, very short closely cropped tightly coiled black hair, warm expressive dark eyes, gentle smile, wearing an earth-toned jacket over a collared shirt, centered shoulders-up portrait on a soft warm parchment background",
+      "ref_seed": 4301,
+      "golden_ref": "refs/dad_golden.jpg",
       "consent_ref": "ETHICS.md#consent-01"
     },
     {
       "id": "dad_now",
       "name": "Dad (Present Day)",
       "fictional": false,
-      "description": "Warm Ethiopian father in his late 50s with the same kind expressive eyes and gentle smile, neat short hair with subtle silver at the temples, clean collared shirt and classic dark jacket",
-      "ref_sheet_prompt": "Painterly stylized character portrait sheet of a warm Ethiopian father in his late 50s with kind eyes, neat short hair with subtle silver at the temples, clean collared shirt and dark jacket, proud gentle smile, neutral parchment background, front and three-quarter view",
-      "ref_seed": 4205,
+      "description": "Warm East African Ethiopian father in his late 50s with rich warm brown skin, very short closely cropped tightly coiled salt-and-pepper black hair, the same kind expressive dark eyes and gentle smile, clean collared shirt and classic dark jacket",
+      "ref_sheet_prompt": "Hand-painted gouache storybook illustration portrait of a kind East African Ethiopian father in his late 50s with rich warm brown skin, very short closely cropped tightly coiled salt-and-pepper hair, warm expressive dark eyes, gentle smile, wearing a classic dark jacket over a collared shirt, centered shoulders-up portrait on a soft warm parchment background",
+      "ref_seed": 4311,
+      "golden_ref": "refs/dad_now_golden.jpg",
       "consent_ref": "ETHICS.md#consent-01"
     },
     {
       "id": "boy",
       "name": "Nine-Year-Old Narrator",
       "fictional": false,
-      "description": "Curious nine-year-old Ethiopian boy with short curly hair, bright wide eyes, cozy knit sweater",
-      "ref_sheet_prompt": "Painterly stylized character portrait sheet of a curious nine-year-old Ethiopian boy with short curly hair, bright wide eyes, warm cozy sweater, neutral parchment background, front and three-quarter view",
+      "description": "Curious nine-year-old East African Ethiopian boy with rich warm brown skin, short tightly coiled curly black hair, bright wide eyes, cozy knit sweater",
+      "ref_sheet_prompt": "Hand-painted gouache storybook illustration portrait of a cheerful young Ethiopian schoolboy with short curly hair, bright curious eyes, warm smile, wearing a cozy knit sweater, centered shoulders-up portrait on a soft warm parchment background",
       "ref_seed": 4211,
+      "golden_ref": "refs/boy_golden.jpg",
       "consent_ref": "ETHICS.md#consent-02"
     },
     {
@@ -106,8 +125,11 @@
     "motion": {
       "model": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
       "steps": 20,
-      "size": [640, 640],
-      "frames": 121
+      "size": [
+        640,
+        640
+      ],
+      "frames": 81
     },
     "narration": {
       "model": "gemini-3.8-flash-tts",
@@ -121,21 +143,36 @@
   "shots": [
     {
       "id": "s01",
-      "duration_s": 7.0,
+      "duration_s": 8.1,
       "beat": "The nightly computer war",
       "rationale": "Establishes the warm, chaotic baseline of four siblings fighting over one computer so the sudden truce in Shot 3 lands.",
       "shot_size": "medium",
-      "characters": ["boy"],
+      "characters": [
+        "boy"
+      ],
       "location": "family_living_room",
       "keyframe": {
         "prompt": "Warm medium evening scene centered in the middle third: a curious nine-year-old boy and his older siblings playfully reaching together for one beige computer mouse on a wooden desk beside a chunky beige CRT monitor in warm amber light",
         "seed": 1101,
-        "refs": ["boy"],
-        "selected": 0
+        "refs": [
+          "boy"
+        ],
+        "selected": 2
       },
       "motion": {
         "mode": "kenburns",
-        "kenburns": { "from": [1.0, 0.5, 0.5], "to": [1.10, 0.5, 0.46] }
+        "kenburns": {
+          "from": [
+            1.0,
+            0.5,
+            0.5
+          ],
+          "to": [
+            1.1,
+            0.5,
+            0.46
+          ]
+        }
       },
       "narration": {
         "text": "የዘጠኝ ዓመት ልጅ ሳለሁ፣ በቤታችን በየምሽቱ በአንዲት ኮምፒውተር ላይ ተራ እንሻማ ነበር።",
@@ -143,18 +180,26 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.48 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.48 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.48
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.48
+        }
       },
       "transition_in": "fade"
     },
     {
       "id": "s02",
-      "duration_s": 8.0,
+      "duration_s": 11.1,
       "beat": "Dad brings the CDMA modem home",
       "rationale": "Introduces Dad's boyish excitement and the recurring glowing-light motif through a single tactile close-up on his hands.",
       "shot_size": "close_up",
-      "characters": ["dad"],
+      "characters": [
+        "dad"
+      ],
       "location": "family_living_room",
       "keyframe": {
         "prompt": "Intimate close-up of a father's gentle weathered hands resting on a wooden desk right after plugging in a small black CDMA USB modem beside a beige desktop computer, its tiny bright green-blue indicator LED glowing to life in warm tungsten light, hands only, no face in frame",
@@ -166,7 +211,7 @@
         "mode": "wan",
         "prompt": "The tiny green-blue indicator light on the small black modem softly pulses to life while the father's weathered hand rests gently beside the cable, slow intimate camera push-in",
         "seed": 5102,
-        "frames": 121,
+        "frames": 81,
         "steps": 20,
         "trim_start_s": 0.25,
         "trim_end_s": 0.25
@@ -177,27 +222,47 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.52 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.52 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.52
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.52
+        }
       }
     },
     {
       "id": "s03",
-      "duration_s": 8.0,
+      "duration_s": 11.2,
       "beat": "The family of six gathers in silence",
       "rationale": "Shows the entire family of six—Mom, two older sisters, older brother, Dad, and 9-year-old—united behind Dad's chair, paying off Shot 1.",
       "shot_size": "medium",
-      "characters": ["dad", "boy"],
+      "characters": [
+        "dad",
+        "boy"
+      ],
       "location": "family_living_room",
       "keyframe": {
-        "prompt": "Warm medium shot seen from behind the family in a dim living room, tightly grouped in the central third of the frame: father seated in front of a softly glowing curved CRT monitor, mother standing beside him with two older sisters, an older brother, and a nine-year-old boy leaning closely over his shoulders looking toward the bright screen, warm rim light on their shoulders and silhouettes",
+        "prompt": "Warm medium over-the-shoulder shot from behind an East African Ethiopian family of six with rich warm brown skin and natural tightly coiled or braided black hair, tightly grouped in the central third of a dim wood-paneled Addis Ababa living room: father seated in his worn earth-toned brown jacket in front of a softly glowing curved beige CRT monitor, Ethiopian mother with natural braided hair standing right beside his chair along with two Ethiopian older sisters with braided hair, an older brother, and the nine-year-old boy in a cozy knit sweater leaning closely over Dad's shoulders looking eagerly toward the bright screen, warm tungsten rim light on their faces and shoulders",
         "seed": 1103,
         "refs": [],
         "selected": 0
       },
       "motion": {
         "mode": "kenburns",
-        "kenburns": { "from": [1.0, 0.5, 0.5], "to": [1.11, 0.5, 0.44] }
+        "kenburns": {
+          "from": [
+            1.0,
+            0.5,
+            0.5
+          ],
+          "to": [
+            1.11,
+            0.5,
+            0.44
+          ]
+        }
       },
       "narration": {
         "text": "ለመጀመሪያ ጊዜ ማንም አልተጣላም። እማዬ፣ እህቶቼ፣ ወንድሜና እኔ ከወንበሩ ጀርባ ተሰብስበን በጉጉት ጠበቅን።",
@@ -205,29 +270,37 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.46 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.46 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.46
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.46
+        }
       }
     },
     {
       "id": "s04",
-      "duration_s": 8.0,
+      "duration_s": 9.8,
       "beat": "Dad's first search: beautiful building plan",
       "rationale": "Reveals Dad's construction craft and plants the central 'blueprint' motif that returns as the emotional payoff in Shots 7-9.",
       "shot_size": "insert",
-      "characters": ["dad"],
+      "characters": [
+        "dad"
+      ],
       "location": "family_living_room",
       "keyframe": {
         "prompt": "Tight insert close-up of a father's weathered index finger carefully pressing keys on a dusty beige 2000s keyboard, bathed in bright soft white glow from an out-of-focus curved CRT monitor above, hands only, no readable text anywhere",
         "seed": 1104,
         "refs": [],
-        "selected": 0
+        "selected": 1
       },
       "motion": {
         "mode": "wan",
         "prompt": "His weathered index finger taps two keys slowly and pauses gently over the Enter key as warm white monitor glow shifts softly across his hands, camera steady",
         "seed": 5104,
-        "frames": 121,
+        "frames": 81,
         "steps": 20,
         "trim_start_s": 0.25,
         "trim_end_s": 0.25
@@ -238,29 +311,41 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.54 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.54 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.54
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.54
+        }
       }
     },
     {
       "id": "s05",
-      "duration_s": 9.0,
+      "duration_s": 9.5,
       "beat": "Pure wonder as world buildings load",
       "rationale": "Delivers the emotional heart of the childhood memory with a 1.4-second musical breath before speech as architectural reflections light Dad and boy.",
       "shot_size": "close_up",
-      "characters": ["dad", "boy"],
+      "characters": [
+        "dad",
+        "boy"
+      ],
       "location": "family_living_room",
       "keyframe": {
         "prompt": "Warm intimate close-up centered in the middle third: the Ethiopian father's amazed smiling face and the nine-year-old boy leaning closely beside his shoulder with wide bright eyes, illuminated by colorful golden and sky-blue reflections of grand world architecture shining from the CRT monitor off-camera",
         "seed": 1105,
-        "refs": ["dad", "boy"],
-        "selected": 0
+        "refs": [
+          "dad",
+          "boy"
+        ],
+        "selected": 3
       },
       "motion": {
         "mode": "wan",
         "prompt": "Colorful golden and sky-blue light from the monitor slowly brightens and shimmers across the father's amazed smile and the boy's wide bright eyes, gentle slow push-in",
         "seed": 5105,
-        "frames": 121,
+        "frames": 81,
         "steps": 20,
         "trim_start_s": 0.25,
         "trim_end_s": 0.25
@@ -271,27 +356,47 @@
         "lead_in_s": 1.4
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.42 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.42 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.42
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.42
+        }
       }
     },
     {
       "id": "s06",
-      "duration_s": 8.5,
+      "duration_s": 9.2,
       "beat": "Sister's Facebook mission",
       "rationale": "Breaks the reverent silence with warm family laughter right before the time jump, keeping Dad, sister, and boy sharp in the central third for 9:16 framing.",
       "shot_size": "medium",
-      "characters": ["dad", "boy"],
+      "characters": [
+        "dad",
+        "boy"
+      ],
       "location": "family_living_room",
       "keyframe": {
-        "prompt": "Warm joyful medium shot from the computer monitor's point of view looking out at the laughing Ethiopian family: in the sharp central third, an older sister leans forward pointing excitedly while Dad laughs warmly and the nine-year-old boy smiles up curiously, with Mom and two other siblings softly framing their shoulders in warm tungsten-amber glow",
+        "prompt": "Warm joyful medium shot inside the wood-paneled late-2000s Addis Ababa Ethiopian living room at night, tightly framed in the central third around the glowing beige CRT monitor: an East African Ethiopian family with rich warm brown skin and natural tightly coiled or braided black hair—the eldest Ethiopian sister leans forward laughing and pointing excitedly at the screen while her clean-shaven Ethiopian father in his worn earth-toned brown jacket laughs warmly beside the nine-year-old Ethiopian boy in his cozy knit sweater, with Mom, the second sister, and older brother laughing warmly right behind their shoulders in soft tungsten-amber glow",
         "seed": 1106,
-        "refs": ["dad", "boy"],
-        "selected": 0
+        "refs": [],
+        "selected": 3
       },
       "motion": {
         "mode": "kenburns",
-        "kenburns": { "from": [1.0, 0.5, 0.48], "to": [1.09, 0.48, 0.45] }
+        "kenburns": {
+          "from": [
+            1.0,
+            0.5,
+            0.48
+          ],
+          "to": [
+            1.09,
+            0.48,
+            0.45
+          ]
+        }
       },
       "narration": {
         "text": "ወዲያው ትልቋ እህቴ \"ፌስቡክ ክፈቱልኝ!\" አለች። ምን እንደሆነ ማንም ባያውቅም፣ እስከ እኩለ ሌሊት እየሳቅን ሞከርን።",
@@ -299,27 +404,46 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.45 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.45 }
+        "v916": {
+          "focus_x": 0.78,
+          "focus_y": 0.45
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.45
+        }
       }
     },
     {
       "id": "s07",
-      "duration_s": 6.0,
+      "duration_s": 5.5,
       "beat": "Match cut: builder raising a builder",
       "rationale": "Visually mirrors Shot 4's keyboard angle and finger posture to link Dad's construction craft to the adult son's coding craft without spoiling Shot 9.",
       "shot_size": "insert",
-      "characters": ["narrator_adult"],
+      "characters": [
+        "narrator_adult"
+      ],
       "location": "modern_desk",
       "keyframe": {
         "prompt": "Tight insert close-up matching the low three-quarter keyboard angle of Shot 4: a young Ethiopian man's hands typing thoughtfully on a sleek dark modern laptop keyboard late at night, soft out-of-focus colorful glow reflecting gently on his fingers, warm desk lamp in background, hands only, no face, no readable text",
         "seed": 1107,
         "refs": [],
-        "selected": 0
+        "selected": 1
       },
       "motion": {
         "mode": "kenburns",
-        "kenburns": { "from": [1.08, 0.5, 0.5], "to": [1.0, 0.5, 0.48] }
+        "kenburns": {
+          "from": [
+            1.08,
+            0.5,
+            0.5
+          ],
+          "to": [
+            1.0,
+            0.5,
+            0.48
+          ]
+        }
       },
       "narration": {
         "text": "ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በኮድ።",
@@ -327,32 +451,49 @@
         "lead_in_s": 0.45
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.5 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.5 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.5
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.5
+        }
       }
     },
     {
       "id": "s08",
-      "duration_s": 8.0,
+      "duration_s": 10.1,
       "beat": "4.0 in Computer Science for Dad's efforts",
       "rationale": "Delivers the emotional climax—handing the 4.0 Computer Science graduation achievement back to Dad in warm golden-hour sunlight.",
       "shot_size": "medium_close_up",
-      "characters": ["dad_now", "narrator_adult"],
+      "characters": [
+        "dad_now",
+        "narrator_adult"
+      ],
       "location": "graduation_courtyard",
       "keyframe": {
         "prompt": "Warm golden-hour painterly medium portrait centered in the middle third: a proud Ethiopian father in his late 50s resting a gentle weathered hand on the shoulder of his graduating son wearing a dark graduation gown and cap holding a rolled diploma, son turned in warm three-quarter profile looking gratefully toward his father, radiant sunlit glow, no readable text",
         "seed": 1108,
-        "refs": ["dad_now"],
-        "selected": 0
+        "refs": [
+          "dad_now"
+        ],
+        "selected": 3
       },
       "motion": {
-        "mode": "wan",
-        "prompt": "Warm golden sunlight glows softly around the proud father and graduating son, subtle proud nod and gentle breeze touching the graduation tassel, slow reverent camera push-in",
-        "seed": 5108,
-        "frames": 121,
-        "steps": 20,
-        "trim_start_s": 0.25,
-        "trim_end_s": 0.0
+        "mode": "kenburns",
+        "kenburns": {
+          "from": [
+            1.0,
+            0.5,
+            0.42
+          ],
+          "to": [
+            1.09,
+            0.5,
+            0.4
+          ]
+        }
       },
       "narration": {
         "text": "አባዬ፣ በኮምፒውተር ሳይንስ በአራት ነጥብ ዜሮ የተመረቅኩት፣ ልፋትህን ለማክበርና እንድትኮራብኝ ነው።",
@@ -360,36 +501,63 @@
         "lead_in_s": 0.35
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.40 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.40 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.4
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.4
+        }
       }
     },
     {
       "id": "s09",
-      "duration_s": 8.5,
+      "duration_s": 7.5,
       "beat": "Full circle: this film built for you",
       "rationale": "Mirrors Shot 5's screen-lit close-up as Dad smiles warmly at this film on his phone—paying off 'I built you this film' with zero visual clutter.",
       "shot_size": "medium_close_up",
-      "characters": ["dad_now"],
+      "characters": [
+        "dad_now"
+      ],
       "location": "family_living_room_now",
       "keyframe": {
         "prompt": "Tender painterly medium close-up centered in the middle third: the Ethiopian father in his late 50s seated comfortably in the warm living room at night, looking down with a deeply moved proud smile at a softly glowing smartphone held in his weathered hands, warm golden screen light reflecting gently across his eyes and face, peaceful nostalgic closure",
         "seed": 1109,
-        "refs": ["dad_now"],
-        "selected": 0
+        "refs": [
+          "dad_now"
+        ],
+        "selected": 3
       },
       "motion": {
         "mode": "kenburns",
-        "kenburns": { "from": [1.0, 0.5, 0.46], "to": [1.09, 0.5, 0.42] }
+        "kenburns": {
+          "from": [
+            1.0,
+            0.5,
+            0.46
+          ],
+          "to": [
+            1.09,
+            0.5,
+            0.42
+          ]
+        }
       },
       "narration": {
-        "text": "አባዬ፣ ያንን የሕንፃ ፕላን ባላገኝልህም፣ ይኸው ይህን ፊልም ገንብቼልሃለሁ።",
-        "subtitle_en": "Dad, I never found you that building plan—so here, I built you this film.",
+        "text": "ያንን የሕንፃ ፕላን ባላገኝልህም፣ ይኸው ይህን ፊልም ገንብቼልሃለሁ።",
+        "subtitle_en": "I never found you that building plan—so here, I built you this film.",
         "lead_in_s": 0.45
       },
       "framing": {
-        "v916": { "focus_x": 0.5, "focus_y": 0.42 },
-        "h169": { "focus_x": 0.5, "focus_y": 0.42 }
+        "v916": {
+          "focus_x": 0.5,
+          "focus_y": 0.42
+        },
+        "h169": {
+          "focus_x": 0.5,
+          "focus_y": 0.58
+        }
       }
     }
   ],
@@ -400,13 +568,35 @@
     "key": "D minor",
     "duration_s": 90,
     "instrumental": true,
-    "candidate_seeds": [101, 202, 303],
+    "candidate_seeds": [
+      101,
+      202,
+      303
+    ],
     "selected_seed": 101,
-    "selection_reason": "TBD after auditioning 3 candidates under narration",
+    "selection_reason": "Selected seed 101 after acoustic + audition comparison of all 3 Kaggle T4 ACE-Step 1.5 candidates (E09): seed 101 had the steadiest dynamic range (I=-16.98 LUFS, LRA=4.6 LU, 85.34s active audio before trailing silence) vs seed 202 (I=-17.47, LRA=8.5 LU) and seed 303 (I=-16.84, LRA=6.8 LU), sitting smoothly under dense Amharic narration without pumping the sidechain ducker and covering the full 85.0s film + end card with zero loop seam.",
     "cues": [
-      { "id": "m1", "start_s": 0, "end_s": 23.0, "purpose": "Playful warm acoustic opening settling into quiet anticipation", "gain_db": 0 },
-      { "id": "m2", "start_s": 23.0, "end_s": 48.5, "purpose": "Breath of quiet then warm emotional swell for wonder and family laughter", "gain_db": 0.5 },
-      { "id": "m3", "start_s": 48.5, "end_s": 74.0, "purpose": "Heartfelt proud crescendo for 4.0 CS tribute resolving gently into end card", "gain_db": 1.5 }
+      {
+        "id": "m1",
+        "start_s": 0,
+        "end_s": 30.4,
+        "purpose": "Playful warm acoustic opening settling into quiet anticipation",
+        "gain_db": 0
+      },
+      {
+        "id": "m2",
+        "start_s": 30.4,
+        "end_s": 58.9,
+        "purpose": "Breath of quiet then warm emotional swell for wonder and family laughter",
+        "gain_db": 0.5
+      },
+      {
+        "id": "m3",
+        "start_s": 58.9,
+        "end_s": 85.0,
+        "purpose": "Heartfelt proud crescendo for 4.0 CS tribute resolving gently into end card",
+        "gain_db": 1.5
+      }
     ]
   },
   "mix": {
@@ -419,15 +609,23 @@
       "release_ms": 1500
     },
     "target_lufs": -14,
-    "true_peak_db": -1.0
+    "true_peak_db": -1.5
   },
   "subtitles": {
     "font": "Noto Sans",
     "max_chars": 38,
     "max_lines": 2,
     "styles": {
-      "v916": { "size": 50, "margin_v": 440, "margin_lr": 90 },
-      "h169": { "size": 44, "margin_v": 64, "margin_lr": 120 }
+      "v916": {
+        "size": 50,
+        "margin_v": 440,
+        "margin_lr": 90
+      },
+      "h169": {
+        "size": 44,
+        "margin_v": 64,
+        "margin_lr": 120
+      }
     }
   },
   "end_card": {
@@ -439,7 +637,19 @@
     ]
   },
   "exports": [
-    { "id": "v916", "size": [1080, 1920] },
-    { "id": "h169", "size": [1920, 1080] }
+    {
+      "id": "v916",
+      "size": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "id": "h169",
+      "size": [
+        1920,
+        1080
+      ]
+    }
   ]
 }

@@ -1,0 +1,50 @@
+[
+  {
+    "lang": "am-ET",
+    "lang_name": "Amharic",
+    "tts_model": "gemini-3.8-flash-lite-tts",
+    "asr_model": "gemini-3.5-flash-lite",
+    "duration_s": 5.64,
+    "tts_ms": 0,
+    "asr_ms": 3796,
+    "reference": "አባዬ፣ ያንን የሕንፃ ፕላን ባላገኝልህም፣ ይኸው ይህን ፊልም ገንብቼልሃለሁ።",
+    "transcript": "አባይ ያንን የህንፃ ፕላን ባላገኝልህም የኸው ይህን ፊትልም ገንብቼልሃለሁ።",
+    "cer": 0.15
+  },
+  {
+    "lang": "om-ET",
+    "lang_name": "Afaan Oromo",
+    "tts_model": "gemini-3.8-flash-lite-tts",
+    "asr_model": "gemini-3.5-flash-lite",
+    "duration_s": 6.52,
+    "tts_ms": 0,
+    "asr_ms": 4397,
+    "reference": "Abbaa koo, pilaanii gamoo bareedaa sana siif hin arganne, garuu kunoo fiilmii kana siif ijaareera.",
+    "transcript": "Abbaakuu, pilaani gama obboleeda sanaa siif hin argani garuu kootu filmii kana siif jaallara.",
+    "cer": 0.25
+  },
+  {
+    "lang": "ti-ET",
+    "lang_name": "Tigrinya",
+    "tts_model": "gemini-3.8-flash-lite-tts",
+    "asr_model": "gemini-3.5-flash-lite",
+    "duration_s": 6.9,
+    "tts_ms": 0,
+    "asr_ms": 3854,
+    "reference": "ኣቦይ፣ ነቲ ጽቡቕ ፕላን ህንጻ እኳ እንተዘይረኸብኩልካ፣ እንሆ ነዚ ፊልም ሃኒጸልካ ኣለኹ።",
+    "transcript": "ኣቦይ ነቲ ጽቡቕ ፕላን ንሕና ምስ ጸራኸብኩልካ እንሆ ነዚ ፊልም ሃኒጸልካ ኣለኹ።",
+    "cer": 0.2609
+  },
+  {
+    "lang": "so-SO",
+    "lang_name": "Somali",
+    "tts_model": "gemini-3.8-flash-lite-tts",
+    "asr_model": "gemini-3.5-flash-lite",
+    "duration_s": 7.8,
+    "tts_ms": 3889,
+    "asr_ms": 3314,
+    "reference": "Aabbe, in kasta oo aanan kuu helin qorshahaas dhismaha quruxda badan, haddana waxaan kuu dhisay filimkan.",
+    "transcript": "Abbe, inkasta oo aanan ku helin qorshahaas dismaha quruxda badan, hadana waxaan ku dhisay filimkan.",
+    "cer": 0.0556
+  }
+]
