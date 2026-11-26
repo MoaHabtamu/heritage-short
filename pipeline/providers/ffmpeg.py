@@ -593,10 +593,23 @@ def mix_and_master_audio(
         if parts_vol:
             cue_gain_filters = "," + ",".join(parts_vol)
 
+    # Gently pitch-preserving stretch (max 6% slower) if film slightly exceeds score's active length
+    # so the score resolves continuously across the end card with zero audible loop seam.
+    atempo_filter = ""
+    music_dur = probe_media(music_wav)["duration_s"]
+    if music_dur > 10.0 and total_duration_s > (music_dur - 5.0):
+        # Account for up to ~4.7s of trailing silence stripped by silenceremove
+        est_active = max(10.0, music_dur - 4.7)
+        if est_active < total_duration_s + 0.3:
+            tempo = max(0.94, min(1.0, est_active / (total_duration_s + 0.4)))
+            if tempo < 0.995:
+                atempo_filter = f"atempo={tempo:.4f},"
+
     fc = (
         f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vox][sc];"
         f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,"
         f"areverse,silenceremove=start_periods=1:start_duration=0.1:start_threshold=-45dB,areverse,"
+        f"{atempo_filter}"
         f"aloop=loop=-1:size=2e+09,atrim=0:{total_duration_s:.3f},"
         f"equalizer=f=2000:t=q:w=1.2:g=-3,"
         f"loudnorm=I={mix_cfg['music_premix_lufs']}:TP=-2.0:LRA=11{cue_gain_filters},"

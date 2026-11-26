@@ -8,9 +8,9 @@
     "subtitle_language": "en",
     "audience": "My father, mother, two older sisters, older brother, and Ethiopian friends/peers watching on mobile phones",
     "intent": "Warm nostalgic pride and gratitude—so my family laughs at how we started and my father feels deeply proud of what his quiet efforts sparked",
-    "target_duration_s": 85.0,
+    "target_duration_s": 88.9,
     "fps": 24,
-    "revision": 2,
+    "revision": 3,
     "revisions": [
       {
         "rev": 1,
@@ -33,6 +33,18 @@
           "Refined s03 and s06 prompts with explicit East African Ethiopian family features (rich warm brown skin, natural braided/coiled hair, clean-shaven Dad) so the full 6-person family matches across shots (E08)",
           "Tuned s06 v916.focus_x (0.78) and s09 h169.focus_y (0.50) so zero faces are bisected in 9:16 and Dad retains clean headroom in 16:9",
           "Lowered mix.true_peak_db to -1.5 dBTP so post-AAC true peak stays strictly <= -1.0 dBTP, updated music cues to 85.0s timeline, and documented ACE-Step seed 101 selection metrics (E09)"
+        ]
+      },
+      {
+        "rev": 3,
+        "at": "2026-11-26T12:18:00+03:00",
+        "source": "story-room emotional & visual polish (Tier 1 + Tier 2 upgrades)",
+        "changes": [
+          "Rewrote s08 narration so the 4.0 belongs to Dad via the s04 'one finger' callback (1 TTS call)",
+          "Rewrote s07 narration to bridge that night directly to building with code vs. stone, added fade-in breath + shifted v916 framing (focus_x: 0.78) to showcase the keepsake CDMA modem on phones",
+          "Regenerated s01 with two older braided Ethiopian sisters + brother + boy competing for the mouse and removed the premature CDMA modem spoiler via shot-level continuity_anchors",
+          "Regenerated s09 as a three-quarter home portrait of Dad looking down at the glowing phone (not the camera) with family softly leaning behind him echoing s03, and extended the post-line hold",
+          "Quoted eldest sister directly in s06 English subtitle ('Open Facebook for me!') and flipped end card hierarchy so 'For Dad — Beautiful Building Plan' leads above 'Made with AI'"
         ]
       }
     ]
@@ -151,12 +163,13 @@
         "boy"
       ],
       "location": "family_living_room",
+      "continuity_anchors": [
+        "chunky beige 2000s CRT desktop computer with an embroidered white lace cloth folded neatly on top"
+      ],
       "keyframe": {
-        "prompt": "Warm medium evening scene centered in the middle third: a curious nine-year-old boy and his older siblings playfully reaching together for one beige computer mouse on a wooden desk beside a chunky beige CRT monitor in warm amber light",
+        "prompt": "Warm lively medium evening scene centered in the middle third of a wood-paneled late-2000s Addis Ababa living room: two teenage East African Ethiopian older sisters with long braided black hair, one teenage Ethiopian older brother, and a nine-year-old Ethiopian boy in a cozy knit sweater playfully crowding and tugging over one beige computer mouse on a wooden desk beside a chunky beige CRT monitor in warm amber light, eyes focused playfully on the mouse and screen, not looking at the camera, no black modem on desk",
         "seed": 1101,
-        "refs": [
-          "boy"
-        ],
+        "refs": [],
         "selected": 2
       },
       "motion": {
@@ -400,7 +413,7 @@
       },
       "narration": {
         "text": "ወዲያው ትልቋ እህቴ \"ፌስቡክ ክፈቱልኝ!\" አለች። ምን እንደሆነ ማንም ባያውቅም፣ እስከ እኩለ ሌሊት እየሳቅን ሞከርን።",
-        "subtitle_en": "Right away, my eldest sister asked for Facebook. None of us knew what it was—we laughed until midnight trying anyway.",
+        "subtitle_en": "Right away, my eldest sister shouted, \"Open Facebook for me!\" None of us knew what it was—we laughed until midnight trying anyway.",
         "lead_in_s": 0.35
       },
       "framing": {
@@ -416,9 +429,9 @@
     },
     {
       "id": "s07",
-      "duration_s": 5.5,
+      "duration_s": 10.6,
       "beat": "Match cut: builder raising a builder",
-      "rationale": "Visually mirrors Shot 4's keyboard angle and finger posture to link Dad's construction craft to the adult son's coding craft without spoiling Shot 9.",
+      "rationale": "Visually mirrors Shot 4's keyboard angle and keeps the vintage CDMA modem beside the laptop to bridge that childhood night directly into building with code.",
       "shot_size": "insert",
       "characters": [
         "narrator_adult"
@@ -434,9 +447,9 @@
         "mode": "kenburns",
         "kenburns": {
           "from": [
-            1.08,
-            0.5,
-            0.5
+            1.14,
+            0.72,
+            0.78
           ],
           "to": [
             1.0,
@@ -446,26 +459,27 @@
         }
       },
       "narration": {
-        "text": "ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በኮድ።",
-        "subtitle_en": "Today, I build just like Dad—with code.",
-        "lead_in_s": 0.45
+        "text": "ያች ምሽት መንገዴን ከፈተችልኝ። ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በድንጋይ ሳይሆን በኮድ።",
+        "subtitle_en": "That night opened my path. Today I build like Dad—not with stone, but with code.",
+        "lead_in_s": 0.7
       },
       "framing": {
         "v916": {
-          "focus_x": 0.5,
+          "focus_x": 0.78,
           "focus_y": 0.5
         },
         "h169": {
           "focus_x": 0.5,
           "focus_y": 0.5
         }
-      }
+      },
+      "transition_in": "fade"
     },
     {
       "id": "s08",
-      "duration_s": 10.1,
-      "beat": "4.0 in Computer Science for Dad's efforts",
-      "rationale": "Delivers the emotional climax—handing the 4.0 Computer Science graduation achievement back to Dad in warm golden-hour sunlight.",
+      "duration_s": 9.2,
+      "beat": "4.0 in Computer Science began with Dad's one finger",
+      "rationale": "Delivers the emotional climax—handing the 4.0 Computer Science graduation back to Dad by calling back the one-finger search from Shot 4.",
       "shot_size": "medium_close_up",
       "characters": [
         "dad_now",
@@ -496,9 +510,9 @@
         }
       },
       "narration": {
-        "text": "አባዬ፣ በኮምፒውተር ሳይንስ በአራት ነጥብ ዜሮ የተመረቅኩት፣ ልፋትህን ለማክበርና እንድትኮራብኝ ነው።",
-        "subtitle_en": "Dad, my 4.0 in Computer Science was to honor your efforts and make you proud.",
-        "lead_in_s": 0.35
+        "text": "አባዬ፣ በኮምፒውተር ሳይንስ ያገኘሁት አራት ነጥብ ዜሮ የጀመረው በዚያች አንድ ጣትህ ነው።",
+        "subtitle_en": "Dad, my 4.0 in Computer Science began with that one finger of yours.",
+        "lead_in_s": 0.65
       },
       "framing": {
         "v916": {
@@ -513,21 +527,21 @@
     },
     {
       "id": "s09",
-      "duration_s": 7.5,
+      "duration_s": 7.7,
       "beat": "Full circle: this film built for you",
-      "rationale": "Mirrors Shot 5's screen-lit close-up as Dad smiles warmly at this film on his phone—paying off 'I built you this film' with zero visual clutter.",
+      "rationale": "Mirrors Shot 3 and Shot 5 as Dad looks down warmly at this film on his phone with his family softly leaning behind him—paying off 'I built you this film' with a lingering beat.",
       "shot_size": "medium_close_up",
       "characters": [
         "dad_now"
       ],
       "location": "family_living_room_now",
       "keyframe": {
-        "prompt": "Tender painterly medium close-up centered in the middle third: the Ethiopian father in his late 50s seated comfortably in the warm living room at night, looking down with a deeply moved proud smile at a softly glowing smartphone held in his weathered hands, warm golden screen light reflecting gently across his eyes and face, peaceful nostalgic closure",
+        "prompt": "Tender warm three-quarter portrait centered in the middle third of a cozy Ethiopian living room at night: the East African Ethiopian father in his late 50s wearing a clean collared shirt and soft dark cardigan, eyes lowered gently downward looking at a softly glowing smartphone cradled in his weathered hands, never looking at the camera, a deeply moved warm glistening smile lit softly by golden screen light; softly out of focus behind his shoulders, his Ethiopian wife in a white cotton netela and grown children lean in warmly watching the same phone screen together, generous headroom above his head, peaceful nostalgic closure",
         "seed": 1109,
         "refs": [
           "dad_now"
         ],
-        "selected": 3
+        "selected": 1
       },
       "motion": {
         "mode": "kenburns",
@@ -547,7 +561,7 @@
       "narration": {
         "text": "ያንን የሕንፃ ፕላን ባላገኝልህም፣ ይኸው ይህን ፊልም ገንብቼልሃለሁ።",
         "subtitle_en": "I never found you that building plan—so here, I built you this film.",
-        "lead_in_s": 0.45
+        "lead_in_s": 0.55
       },
       "framing": {
         "v916": {
@@ -556,7 +570,7 @@
         },
         "h169": {
           "focus_x": 0.5,
-          "focus_y": 0.5
+          "focus_y": 0.36
         }
       }
     }
@@ -593,9 +607,16 @@
       {
         "id": "m3",
         "start_s": 58.9,
-        "end_s": 85.0,
-        "purpose": "Heartfelt proud crescendo for 4.0 CS tribute resolving gently into end card",
-        "gain_db": 1.5
+        "end_s": 69.5,
+        "purpose": "Hushed intimate bridge for the 12-year time jump onto the keepsake modem and coding hands",
+        "gain_db": 0.0
+      },
+      {
+        "id": "m4",
+        "start_s": 69.5,
+        "end_s": 88.9,
+        "purpose": "Heartfelt proud swell for 4.0 CS graduation tribute resolving gently into Dad's smile and end card",
+        "gain_db": 1.2
       }
     ]
   },
@@ -629,10 +650,10 @@
     }
   },
   "end_card": {
-    "duration_s": 3.0,
+    "duration_s": 2.5,
     "lines": [
-      "Made with AI",
       "For Dad — Beautiful Building Plan",
+      "Made with AI",
       "Gemini TTS · FLUX.2 klein · Wan 2.2 · ACE-Step 1.5"
     ]
   },

@@ -41,16 +41,16 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **What I Tried:**
   1. Verified credentials and endpoint with a clean landscape smoke test (`11.8s`, valid JPEG).
   2. Tested a natural prose storybook portrait prompt for `dad` (same seed `4201`, `1024×1024`) — succeeded cleanly in `6.8s`.
-- **Resolution / Workaround:** Replaced `" | "` prompt concatenation with clean sentence prose (`. `) in `contract.py` and `keyframes.py`, rewrote `ref_sheet_prompt` entries in `storyboard.json` as single shoulders-up storybook portraits, and added error logging + automatic `+100` seed retry inside `generate_character_sheets()`.
+- **Resolution / Workaround:** Replaced `" | "` prompt concatenation with clean sentence prose (`. `) in `contract.py` and `keyframes.py`, rewrote `ref_sheet_prompt` entries in `storyboard.json` as single shoulders-up storybook portraits, and added error logging + automatic 5-seed prime retry (`+17, +53, +101, +211`) inside `generate_character_sheets()`.
 - **Time Lost & Lesson:** ~2 minutes. Natural prose outperforms pipe-separated prompt tags on FLUX.2 klein-4B and avoids spurious moderation flags.
 
 ---
 
-### `F04` — FLUX.2 klein-4B Reference-Copy Collapse on 6-Person Group Shot (`s06`, cosine sim `0.975`)
+### `F04` — FLUX.2 klein-4B Reference-Copy Collapse on 6-Person Group Shot (`s06`, `image_stats.mean 172.0–175.7`)
 - **Timestamp (EAT):** 2026-11-26 01:37 EAT
 - **Run ID:** `r20261125T223022Z-ae303f` (`keyframes:s06`, all 4 candidates)
 - **Stage / Provider:** `keyframes` / `cloudflare` (`@cf/black-forest-labs/flux-2-klein-4b`)
-- **Symptom / Error:** All 4 `s06` candidates reproduced the bright neutral-parchment portrait of `boy_golden.jpg` verbatim (`image_stats.mean 172.0–175.8` in `runs.jsonl`) instead of generating the warm dim 6-person family scene in the living room (`mean 67.5–99.2` after fix).
+- **Symptom / Error:** All 4 `s06` candidates reproduced the bright neutral-parchment portrait of `boy_golden.jpg` verbatim (`image_stats.mean 172.0–175.7` in `runs.jsonl`) instead of generating the warm dim 6-person family scene in the living room (`mean 66.7–99.1` after fix).
 - **Root Cause:** Passing two neutral-parchment portrait reference sheets (`refs: ["dad", "boy"]`) into a complex 6-person monitor-POV prompt caused the 4B image-conditioning branch to over-attend to the portrait reference background and ignore the scene prompt (similarly, 2 of 4 `s05` candidates leaked parchment backgrounds, while `s05 #3` kept the full living room).
 - **Resolution / Workaround:** Switched `s06` to `refs: []` with explicit continuity props and clothing anchors (matching `s03`, which produced 4/4 cohesive living-room group shots), and regenerated **only** `s06` via `make stage STAGE=keyframes ONLY=s06` (8/9 other shots remained cache hits).
 - **Time Lost & Lesson:** ~1 minute. On 4B reference-conditioned diffusion models, reserve portrait refs for 1–2 person close/medium portraits (`s01`, `s05`, `s08`, `s09`) and use scene-anchored text prompts for 6-person group shots (`s03`, `s06`) and hands-only inserts (`s02`, `s04`, `s07`).
@@ -86,7 +86,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Symptom / Error:** `RuntimeError: Failed to load model with attention implementations ['eager', 'sdpa']: Tensor.item() cannot be called on meta tensors` at `vector_quantize_pytorch/residual_fsq.py:84` (`assert (levels_tensor > 1).all()`).
 - **Root Cause:** Kaggle's preinstalled `transformers` initializes model weights on `torch.device("meta")`, and `vector-quantize-pytorch`'s `ResidualFSQ.__init__` evaluates a Python boolean assertion on a meta tensor.
 - **Resolution / Workaround:** Guarded `assert (levels_tensor > 1).all()` with `levels_tensor.is_meta or ...` in `gpu/ace_worker.py` right after installing `vector-quantize-pytorch`.
-- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + failed kernel retries (see `COSTS.md` Summary: `13.25 min` failed Kaggle batch setup/orchestration overhead). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line immediately.
+- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + failed kernel retries (`6.61 min` failed ACE-Step batch time out of `13.25 min` total failed Kaggle batch overhead in `COSTS.md`). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line immediately.
 
 ---
 

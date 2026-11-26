@@ -112,37 +112,37 @@
     "narration:s07": {
       "stage": "narration",
       "item_id": "s07",
-      "cache_key": "7b9499a1ac24e165",
+      "cache_key": "70917c183ee7ee39",
       "engine": "gemini-3.8-flash-tts",
       "files": [
         {
-          "path": "outputs/narration/s07_7b9499a1ac24e165.wav",
-          "sha256": "c4f7ec698ee807282020bc92aab5cb8153bc949f78bb192eafaeb3265bb85dbd"
+          "path": "outputs/narration/s07_70917c183ee7ee39.wav",
+          "sha256": "99af68846e619351ea1067093f7097913cd62ce3ea071b9948d9c0344b0816f2"
         }
       ],
-      "run_id": "r20261125T214838Z-c4d0de",
-      "updated_at": "2026-11-25T21:50:16.459448+00:00",
+      "run_id": "r20261126T092020Z-5a8fce",
+      "updated_at": "2026-11-26T09:20:25.991729+00:00",
       "extra": {
-        "duration_s": 4.22,
-        "spoken_text": "ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በኮድ።"
+        "duration_s": 9.43,
+        "spoken_text": "ያች ምሽት መንገዴን ከፈተችልኝ። ዛሬ እኔም እንደ አባዬ እገነባለሁ፤ በድንጋይ ሳይሆን በኮድ።"
       }
     },
     "narration:s08": {
       "stage": "narration",
       "item_id": "s08",
-      "cache_key": "5e2e18119738f641",
+      "cache_key": "9da4063cc1fb5593",
       "engine": "gemini-3.8-flash-tts",
       "files": [
         {
-          "path": "outputs/narration/s08_5e2e18119738f641.wav",
-          "sha256": "752943befd929138e5cd166856cd1590ac99970b69dd7d4edd17561da1e62879"
+          "path": "outputs/narration/s08_9da4063cc1fb5593.wav",
+          "sha256": "2136276b59fc16baba5f6ea037e06d9f62a2ed8089a3ef6681c0d8e5408872ba"
         }
       ],
-      "run_id": "r20261125T215119Z-fff0cc",
-      "updated_at": "2026-11-25T21:51:26.275382+00:00",
+      "run_id": "r20261126T092020Z-5a8fce",
+      "updated_at": "2026-11-26T09:20:30.525068+00:00",
       "extra": {
-        "duration_s": 9.22,
-        "spoken_text": "አባዬ፣ በኮምፒውተር ሳይንስ በአራት ነጥብ ዜሮ የተመረቅኩት፣ ልፋትህን ለማክበርና እንድትኮራብኝ ነው።"
+        "duration_s": 8.09,
+        "spoken_text": "አባዬ፣ በኮምፒውተር ሳይንስ ያገኘሁት አራት ነጥብ ዜሮ የጀመረው በዚያች አንድ ጣትህ ነው።"
       }
     },
     "narration:s09": {
@@ -166,46 +166,34 @@
     "keyframes:s01": {
       "stage": "keyframes",
       "item_id": "s01",
-      "cache_key": "c65c141899f6c6ae",
-      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "cache_key": "19f387ebf9ffaa2a",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
       "files": [
         {
-          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c0.jpg",
-          "sha256": "d2e724acbd327cdfd6a8c61bad1656cf0dcd5397151bdeb61ab96cb72929d61e"
+          "path": "outputs/keyframes/s01/19f387ebf9ffaa2a_c0.jpg",
+          "sha256": "deba79439a3311d540599e01bbce82bc4e4146994428be07aba577c324376201"
         },
         {
-          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c1.jpg",
-          "sha256": "049719598e2862f4886ed3408b9e44628b9451a25d4b039c77c79f6901947afb"
+          "path": "outputs/keyframes/s01/19f387ebf9ffaa2a_c1.jpg",
+          "sha256": "a78ab7aa6ae19b958055563eae45ec9b4b42b70ef3b62a21908a127bb46d4827"
         },
         {
-          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c2.jpg",
-          "sha256": "c7ee210fd405e892b78ad2b59c772075f39d17cf72ba7fee95e66503172dd446"
+          "path": "outputs/keyframes/s01/19f387ebf9ffaa2a_c2.jpg",
+          "sha256": "f34801a7278f9e8254381e6254abb43fb51063a710a158b4265e9e982090b444"
         },
         {
-          "path": "outputs/keyframes/s01/c65c141899f6c6ae_c3.jpg",
-          "sha256": "8d47e81519c7cf54149c358e7764a12444fe6154e6dd71c8b0db3a33bfa6340c"
+          "path": "outputs/keyframes/s01/19f387ebf9ffaa2a_c3.jpg",
+          "sha256": "7d9aa0412cdd4d58d4277abb9a1a93c3fadfe44285bdf8e35e20a748d2c368ee"
         }
       ],
-      "run_id": "r20261125T223022Z-ae303f",
-      "updated_at": "2026-11-25T22:30:47.047643+00:00",
+      "run_id": "r20261126T092030Z-d3e014",
+      "updated_at": "2026-11-26T09:21:27.469387+00:00",
       "extra": {
-        "similarities_vs_ref0": [
-          {
-            "method": "rgb_hist_cosine_48",
-            "score": 0.2357
-          },
-          {
-            "method": "rgb_hist_cosine_48",
-            "score": 0.2199
-          },
-          {
-            "method": "rgb_hist_cosine_48",
-            "score": 0.2043
-          },
-          {
-            "method": "rgb_hist_cosine_48",
-            "score": 0.2315
-          }
+        "candidate_engines": [
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+          "@cf/black-forest-labs/flux-2-klein-4b:text_only"
         ]
       }
     },
@@ -450,45 +438,51 @@
     "keyframes:s09": {
       "stage": "keyframes",
       "item_id": "s09",
-      "cache_key": "4622f44515392a0d",
+      "cache_key": "b5f0bcc8d9ef2872",
       "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
       "files": [
         {
-          "path": "outputs/keyframes/s09/4622f44515392a0d_c0.jpg",
-          "sha256": "bb35e4b4722a88ff752f61a56f214d8eeda8f7be6475ee07029f1305948d7fcc"
+          "path": "outputs/keyframes/s09/b5f0bcc8d9ef2872_c0.jpg",
+          "sha256": "c54c15893b9c54ef578013605b2be7b9db913cae325284ddc34465b5462c5725"
         },
         {
-          "path": "outputs/keyframes/s09/4622f44515392a0d_c1.jpg",
-          "sha256": "f479f87673606b340eaada9fb2740a74d894c2183ffcf015ff96461d133f0c3d"
+          "path": "outputs/keyframes/s09/b5f0bcc8d9ef2872_c1.jpg",
+          "sha256": "0613abe791a343e2f94b7fa7ee02b89fb6405c3c23a8f8bf9e5311b8d85c95d5"
         },
         {
-          "path": "outputs/keyframes/s09/4622f44515392a0d_c2.jpg",
-          "sha256": "92c94d9fa9dcab594f6e2f795e2c39383d50ed642eaaaba4ff5fd6acc86c16cf"
+          "path": "outputs/keyframes/s09/b5f0bcc8d9ef2872_c2.jpg",
+          "sha256": "316d6092453118a705d162923b89eb702ce6f18efb1b48fc9416a55527089bcd"
         },
         {
-          "path": "outputs/keyframes/s09/4622f44515392a0d_c3.jpg",
-          "sha256": "e46f8038064fef033933d5737a36afd30e8730e4349341ab9b6b858cd6464fe7"
+          "path": "outputs/keyframes/s09/b5f0bcc8d9ef2872_c3.jpg",
+          "sha256": "81898ec0c2618255f016d5400b4c6082f34cfdd3704d5944ab970338188ec853"
         }
       ],
-      "run_id": "r20261125T223022Z-ae303f",
-      "updated_at": "2026-11-25T22:36:13.931193+00:00",
+      "run_id": "r20261126T092030Z-d3e014",
+      "updated_at": "2026-11-26T09:21:57.794094+00:00",
       "extra": {
+        "candidate_engines": [
+          "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+          "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+          "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+          "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned"
+        ],
         "similarities_vs_ref0": [
           {
             "method": "rgb_hist_cosine_48",
-            "score": 0.2651
+            "score": 0.2678
           },
           {
             "method": "rgb_hist_cosine_48",
-            "score": 0.2494
+            "score": 0.2694
           },
           {
             "method": "rgb_hist_cosine_48",
-            "score": 0.2607
+            "score": 0.2484
           },
           {
             "method": "rgb_hist_cosine_48",
-            "score": 0.2702
+            "score": 0.2665
           }
         ]
       }
@@ -496,16 +490,16 @@
     "shots:s01": {
       "stage": "shots",
       "item_id": "s01",
-      "cache_key": "50090de949b1b1f8",
+      "cache_key": "d9eeb5566863bd7f",
       "engine": "kenburns",
       "files": [
         {
-          "path": "outputs/shots/s01_50090de949b1b1f8.mp4",
-          "sha256": "c3ef242a2d4b77e4b0a501b4868c84d79ec0bb63513b11fea1f8ae1fb6e0e7e8"
+          "path": "outputs/shots/s01_d9eeb5566863bd7f.mp4",
+          "sha256": "d1a49be484fbbc4e6ee83683e3638f393c11edd4b639b077ef5816e014e0588d"
         }
       ],
-      "run_id": "r20261126T054853Z-e5f83b",
-      "updated_at": "2026-11-26T05:48:58.123822+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:24:02.848971+00:00",
       "extra": {
         "duration_s": 8.083
       }
@@ -601,52 +595,52 @@
     "shots:s07": {
       "stage": "shots",
       "item_id": "s07",
-      "cache_key": "7616f98ce1c36726",
+      "cache_key": "c370b509883ff6df",
       "engine": "kenburns",
       "files": [
         {
-          "path": "outputs/shots/s07_7616f98ce1c36726.mp4",
-          "sha256": "7c6ccd4a14fb4565979ac1e8c09b81052aa4b74ed64468ad7951c040e843f2ef"
+          "path": "outputs/shots/s07_c370b509883ff6df.mp4",
+          "sha256": "85bb74e937fb7aca07a3a70fbfbae8c0295bcd73334d6faa5ff17269da1e4d61"
         }
       ],
-      "run_id": "r20261126T054853Z-e5f83b",
-      "updated_at": "2026-11-26T05:49:12.605077+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:24:08.055225+00:00",
       "extra": {
-        "duration_s": 5.5
+        "duration_s": 10.583
       }
     },
     "shots:s08": {
       "stage": "shots",
       "item_id": "s08",
-      "cache_key": "65c965336c1ad3ed",
+      "cache_key": "1fb02105bc309c70",
       "engine": "kenburns",
       "files": [
         {
-          "path": "outputs/shots/s08_65c965336c1ad3ed.mp4",
-          "sha256": "74bbda0dd7b10c2cc4ccc3f67682356b22a674c84ed4361987d4baf05e4e5930"
+          "path": "outputs/shots/s08_1fb02105bc309c70.mp4",
+          "sha256": "bea2ad9438ace6db9b8bef2e1dbd97e604942734309122cbdd445a590598bcb9"
         }
       ],
-      "run_id": "r20261126T054853Z-e5f83b",
-      "updated_at": "2026-11-26T05:49:17.656620+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:24:12.893148+00:00",
       "extra": {
-        "duration_s": 10.083
+        "duration_s": 9.208
       }
     },
     "shots:s09": {
       "stage": "shots",
       "item_id": "s09",
-      "cache_key": "6a7cec6a6365e77e",
+      "cache_key": "35f1818e04ae2543",
       "engine": "kenburns",
       "files": [
         {
-          "path": "outputs/shots/s09_6a7cec6a6365e77e.mp4",
-          "sha256": "0f034fc1ac485040a2a34670dc1744e1c53b0e38532901f492840108e511b487"
+          "path": "outputs/shots/s09_35f1818e04ae2543.mp4",
+          "sha256": "64d7f688c3df8187dfa285107a4bef7878240bdf34d3af7196592918d4d940c5"
         }
       ],
-      "run_id": "r20261126T054853Z-e5f83b",
-      "updated_at": "2026-11-26T05:49:21.759865+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:24:16.716976+00:00",
       "extra": {
-        "duration_s": 7.5
+        "duration_s": 7.708
       }
     },
     "music:score": {
@@ -674,41 +668,41 @@
     "assemble:v916": {
       "stage": "assemble",
       "item_id": "v916",
-      "cache_key": "f0a008e2d5ed4ba9",
+      "cache_key": "abfacb7c0f5d2588",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_9x16.mp4",
-          "sha256": "f86201b5c6872a2cc71e39e950547c2e633a4bc664d03cc1d1e3df8fd8687b75"
+          "sha256": "2185f2a3de30c277cbcb40cec7500bcb239363bb10361a2b52d8ea1f1e8ad734"
         }
       ],
-      "run_id": "r20261126T081448Z-f2cc7e",
-      "updated_at": "2026-11-26T08:16:21.041966+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:26:12.756786+00:00",
       "extra": {
-        "duration_s": 84.96,
-        "lufs": -14.24,
-        "true_peak_db": -1.28
+        "duration_s": 88.88,
+        "lufs": -14.22,
+        "true_peak_db": -1.19
       }
     },
     "assemble:h169": {
       "stage": "assemble",
       "item_id": "h169",
-      "cache_key": "06fb351643d733c6",
+      "cache_key": "1547897d15d8fbab",
       "engine": "ffmpeg",
       "files": [
         {
           "path": "outputs/film/heritage_16x9.mp4",
-          "sha256": "88eb9ec35e0bd442915fe1068cbded0c5268783a4bd7dd1c50e44cd485375050"
+          "sha256": "bbdab336649264f439f50f45eef61b46ee04a2460ec05a58c2d785b4c5a5d018"
         }
       ],
-      "run_id": "r20261126T081448Z-f2cc7e",
-      "updated_at": "2026-11-26T08:17:39.973594+00:00",
+      "run_id": "r20261126T092358Z-f3a274",
+      "updated_at": "2026-11-26T09:27:46.996696+00:00",
       "extra": {
-        "duration_s": 84.96,
-        "lufs": -14.24,
-        "true_peak_db": -1.28
+        "duration_s": 88.88,
+        "lufs": -14.22,
+        "true_peak_db": -1.19
       }
     }
   },
-  "updated_at": "2026-11-26T08:17:39.973619+00:00"
+  "updated_at": "2026-11-26T09:27:46.996718+00:00"
 }

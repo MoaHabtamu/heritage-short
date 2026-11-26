@@ -27,7 +27,7 @@ make film
 
 | Mode | Command | Credentials Needed | What Happens |
 | --- | --- | --- | --- |
-| **Clean-Clone Verification** | `make film OFFLINE=1` | None | Validates `storyboard.json`, hits committed `outputs/` + `manifest.json` cache (`28/28 HIT`), deterministically re-assembles `outputs/film/heritage_9x16.mp4` and `heritage_16x9.mp4` via FFmpeg (~6–8 min cold CPU encode; ~2 min with warm `outputs/segments/`). |
+| **Clean-Clone Verification** | `make film OFFLINE=1` | None | Validates `storyboard.json`, hits committed `outputs/` + `manifest.json` cache (`28/28 HIT`), deterministically re-assembles `outputs/film/heritage_9x16.mp4` and `heritage_16x9.mp4` via FFmpeg (~6–12 min cold CPU encode depending on hardware; ~2 min with warm `outputs/segments/`). |
 | **Live API + Local Motion** | `make film GPU_EXECUTOR=kenburns` | `.env` (`GEMINI_API_KEY`, `CF_*`) | Regenerates any edited narration or keyframe shots via live APIs and animates shots deterministically with FFmpeg Ken Burns (zero GPU queue wait). |
 | **Full Live + Kaggle GPU** | `make film GPU_EXECUTOR=kaggle` | `.env` + `~/.kaggle/kaggle.json` | Batches *only* dirty Wan 2.2 shots and ACE-Step 1.5 score candidates into Kaggle T4 kernels, merges `gpu_runs.jsonl`, and assembles final MP4s. (`GPU_EXECUTOR=manual` writes a checksummed bundle for manual notebook execution and `inbox/` ingest.) |
 
