@@ -234,7 +234,10 @@ def transcribe_audio(
     *,
     model: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """Transcribe an audio file using Gemini Flash-Lite for the multilingual ceiling audit."""
+    """Transcribe an audio file using Gemini Flash-Lite (16 kHz mono MP3, temperature=0.0)."""
+    import subprocess
+    import tempfile
+
     model_id = (
         model
         or os.environ.get("GEMINI_ASR_MODEL")
@@ -243,16 +246,42 @@ def transcribe_audio(
     client = _client()
     from google.genai import types
 
-    audio_bytes = audio_path.read_bytes()
+    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+        tmp_mp3 = Path(tf.name)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(audio_path),
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-b:a",
+                "48k",
+                str(tmp_mp3),
+            ],
+            check=True,
+        )
+        audio_bytes = tmp_mp3.read_bytes()
+    finally:
+        tmp_mp3.unlink(missing_ok=True)
+
     contents = [
         f"Transcribe this {language_hint} audio verbatim in its native script. Return ONLY the transcript text.",
-        types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
+        types.Part.from_bytes(data=audio_bytes, mime_type="audio/mp3"),
     ]
+    cfg = types.GenerateContentConfig(temperature=0.0)
 
     def _attempt(_n: int) -> tuple[str, dict[str, Any]]:
         t0 = time.perf_counter()
         try:
-            resp = client.models.generate_content(model=model_id, contents=contents)
+            resp = client.models.generate_content(model=model_id, contents=contents, config=cfg)
         except Exception as exc:
             raise _classify_gemini_error(exc) from exc
         latency_ms = int((time.perf_counter() - t0) * 1000)

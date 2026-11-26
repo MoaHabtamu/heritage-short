@@ -23,7 +23,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Run / Call IDs:** `r20261125T214838Z-c4d0de` / `c-34d35de1` (3 RPM retry on `s06`, succeeded attempt 2 `c-8e1e9b64`), `c-75e3849d` (10 RPD exhausted on `s08`); `r20261125T225250Z-e4d0a4` / `c-6108b555` (`quota_fallback` on `flash-tts`) → `c-7aebe779` (`ok` on `gemini-3.8-flash-lite-tts` for `s09` rev 2)
 - **Stage / Provider:** `narration` / `google-ai-studio` (`gemini-3.8-flash-tts` → `gemini-3.8-flash-lite-tts`)
 - **Symptom / Error:** `429 RESOURCE_EXHAUSTED` — Free Tier enforces **3 requests/minute (RPM)** and **10 requests/day (RPD)** per model (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`).
-- **Root Cause:** 2 probe calls + 1 smoke test + shots `s01`–`s07` consumed the first 10 daily requests for `gemini-3.8-flash-tts`, stopping cleanly at `s08` while keeping `s01`–`s07` safely cached in `outputs/manifest.json`. Later, when the author removed the repeated `"አባዬ፣"` from `s09`, regenerating `s09` hit the daily quota again and triggered the automatic fallback to `gemini-3.8-flash-lite-tts`.
+- **Root Cause:** Early unlogged API version probes + `make smoke` + shots `s01`–`s07` hit Google's free-tier quota guard (`c-75e3849d`), stopping cleanly at `s08` while keeping `s01`–`s07` safely cached in `outputs/manifest.json`. Notably, on immediate rerun 70 seconds later (`r20261125T215119Z-fff0cc`), `s08` (`c-f64243b1`) and `s09` (`c-3fa13e7a`) unexpectedly succeeded on `gemini-3.8-flash-tts` despite the prior `retryDelay: 36583s` message—indicating transient/sharded enforcement of Google's free-tier daily quota. Later, when the author removed the repeated `"አባዬ፣"` from `s09`, regenerating `s09` hit the daily quota again (`c-6108b555`) and triggered the automatic fallback to `gemini-3.8-flash-lite-tts` (`c-7aebe779`).
 - **What I Tried:**
   1. Verified `retryDelay` parsing handled the 3 RPM limit automatically on `s06` (slept 60.3s, succeeded on attempt 2).
   2. Verified `models.list()` on `v1beta` exposes `gemini-3.8-flash-lite-tts` with an independent per-model daily quota and identical `Charon` voice.
@@ -34,7 +34,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ### `F03` — Cloudflare FLUX.2 klein-4B False-Positive Content Flag (`code: 3030`) on Multi-View Portrait Sheet Syntax
 - **Timestamp (EAT):** 2026-11-26 01:12 EAT
-- **Run / Call ID:** Smoke succeeded (`r20261125T221208Z-a381c3` / `c-e68db927`, `11829 ms`), followed immediately by `character-sheet` HTTP 400 `code: 3030` on `dad` seed `4201`.
+- **Run / Call ID:** Smoke succeeded (`r20261125T221208Z-a381c3` / `c-e68db927`, `11829 ms`), followed by `character-sheet` HTTP 400 `code: 3030` on `dad` seed `4201` (prior to adding `ref_sheet` error logging), and 12 logged `code: 3030` errors across `ref_sheet` (`19 ok / 12 error` total in `runs.jsonl`).
 - **Stage / Provider:** `ref_sheet` / `cloudflare` (`@cf/black-forest-labs/flux-2-klein-4b`)
 - **Symptom / Error:** `Cloudflare client error 400: AiError: Your output has been flagged. Please choose another prompt / input image combination (code: 3030)`.
 - **Root Cause:** Pipe-delimited `"character portrait sheet ... front and three-quarter view | Style: ..."` prompts triggered Cloudflare's output moderation false positive on FLUX.2 klein-4B.
@@ -50,7 +50,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Timestamp (EAT):** 2026-11-26 01:37 EAT
 - **Run ID:** `r20261125T223022Z-ae303f` (`keyframes:s06`, all 4 candidates)
 - **Stage / Provider:** `keyframes` / `cloudflare` (`@cf/black-forest-labs/flux-2-klein-4b`)
-- **Symptom / Error:** All 4 `s06` candidates reproduced the neutral parchment portrait of `boy_golden.jpg` verbatim (RGB cosine similarity `0.92–0.98`) instead of generating the laughing 6-person family scene in the living room.
+- **Symptom / Error:** All 4 `s06` candidates reproduced the bright neutral-parchment portrait of `boy_golden.jpg` verbatim (`image_stats.mean 172.0–175.8` in `runs.jsonl`) instead of generating the warm dim 6-person family scene in the living room (`mean 67.5–99.2` after fix).
 - **Root Cause:** Passing two neutral-parchment portrait reference sheets (`refs: ["dad", "boy"]`) into a complex 6-person monitor-POV prompt caused the 4B image-conditioning branch to over-attend to the portrait reference background and ignore the scene prompt (similarly, 2 of 4 `s05` candidates leaked parchment backgrounds, while `s05 #3` kept the full living room).
 - **Resolution / Workaround:** Switched `s06` to `refs: []` with explicit continuity props and clothing anchors (matching `s03`, which produced 4/4 cohesive living-room group shots), and regenerated **only** `s06` via `make stage STAGE=keyframes ONLY=s06` (8/9 other shots remained cache hits).
 - **Time Lost & Lesson:** ~1 minute. On 4B reference-conditioned diffusion models, reserve portrait refs for 1–2 person close/medium portraits (`s01`, `s05`, `s08`, `s09`) and use scene-anchored text prompts for 6-person group shots (`s03`, `s06`) and hands-only inserts (`s02`, `s04`, `s07`).
@@ -68,14 +68,14 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 
 ---
 
-### `F06` — Wan 2.2 TI2V-5B 121-Frame Smoke OOM'd by 108 MiB on Kaggle Tesla T4 (14.28 / 14.56 GiB)
-- **Timestamp (EAT):** 2026-11-26 02:18 EAT
-- **Run / Call IDs:** `r20261125T231239Z-f8a3cb` / `kg-a7729ced`, `kg-b9a77e18` (`gpu: Tesla T4`, `vram_peak_gb: 14.28`)
+### `F06` — Wan 2.2 TI2V-5B OOM on Kaggle Tesla T4 Under `enable_model_cpu_offload()` (`14.28–14.39 / 14.56 GiB`)
+- **Timestamp (EAT):** 2026-11-26 02:18–02:25 EAT
+- **Run / Call IDs:** `r20261125T231239Z-f8a3cb` / `kg-a7729ced` (`121f`, `14.28 GiB`), `r20261125T232502Z-f61016` / `kg-db1b6851` (**`81f` still OOM'd at `14.39 GiB`**) → resolved by **`kg-fd73706a`** (`81f`, `sequential_cpu_offload`, **`2.52 GiB`**, `1061.17s`)
 - **Stage / Provider:** `shots` (`s02`) / `kaggle` (`Wan-AI/Wan2.2-TI2V-5B-Diffusers`)
-- **Symptom / Error:** `CUDA out of memory. Tried to allocate 108.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 98.81 MiB is free` (pipeline loaded all 5 shards cleanly in 2m03s, then OOM'd on the first denoising step).
-- **Root Cause:** `640×640 × 121 frames` under whole-module `enable_model_cpu_offload()` pushed peak VRAM to `14.39 GiB` — just `108 MiB` above T4's `14.56 GiB` ceiling.
-- **Resolution / Workaround:** Lowered Wan `frames` from `121` → `81` (cutting quadratic attention activation VRAM by ~55%), added `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `torch.inference_mode()`, `enable_attention_slicing("max")`, and automatic fallback to `enable_sequential_cpu_offload()` on OOM inside `gpu/wan_worker.py`.
-- **Time Lost & Lesson:** ~7 minutes (smoke-testing 1 shot `s02` instead of pushing all 4 hero shots saved ~20 min of wasted T4 quota!).
+- **Symptom / Error:** `CUDA out of memory. Tried to allocate 108.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 98.81 MiB is free` (one failed allocation during denoising under `enable_model_cpu_offload()`).
+- **Root Cause:** Whole-module `enable_model_cpu_offload()` keeps the entire 5B DiT on GPU during forward passes, exhausting T4's `14.56 GiB` VRAM even after reducing frames from `121` → `81` (`kg-db1b6851`).
+- **Resolution / Workaround:** Switched `gpu/wan_worker.py` to layer-wise `enable_sequential_cpu_offload()` (plus `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `torch.inference_mode()`, `enable_attention_slicing("max")`), keeping peak VRAM at **`2.52 GiB`** (`kg-fd73706a`) across all four 81-frame T4 runs (`17.7–18.7 min/shot`).
+- **Time Lost & Lesson:** ~20 minutes across OOM retries. Cutting frames alone did NOT fix the T4 OOM—only moving from whole-module to layer-wise sequential CPU offload solved it (`E06`).
 
 ---
 
@@ -86,7 +86,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Symptom / Error:** `RuntimeError: Failed to load model with attention implementations ['eager', 'sdpa']: Tensor.item() cannot be called on meta tensors` at `vector_quantize_pytorch/residual_fsq.py:84` (`assert (levels_tensor > 1).all()`).
 - **Root Cause:** Kaggle's preinstalled `transformers` initializes model weights on `torch.device("meta")`, and `vector-quantize-pytorch`'s `ResidualFSQ.__init__` evaluates a Python boolean assertion on a meta tensor.
 - **Resolution / Workaround:** Guarded `assert (levels_tensor > 1).all()` with `levels_tensor.is_meta or ...` in `gpu/ace_worker.py` right after installing `vector-quantize-pytorch`.
-- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + failed kernel retries (see `COSTS.md` GPU overhead table). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line immediately.
+- **Time Lost & Lesson:** ~30 minutes wall-clock across Kaggle queue + failed kernel retries (see `COSTS.md` Summary: `13.25 min` failed Kaggle batch setup/orchestration overhead). Fast diagnostic log inspection isolated the exact `ResidualFSQ` line immediately.
 
 ---
 
@@ -115,7 +115,7 @@ Record every real blocker as it happens: **Symptom → Root Cause → Attempts T
 - **Timestamp (EAT):** 2026-11-26 10:04–10:14 EAT
 - **Run / Call IDs:** `r20261126T070427Z-c5fe9b` / `c-0c37e393` (`404`), resolved in `r20261126T071409Z-0a1994`
 - **Stage / Provider:** `ceiling_tts` / `google-ai-studio`
-- **Symptom / Error:** `gemini-3.8-flash-lite` returned `404 NOT_FOUND` on `v1beta`; `gemini-2.5-flash` returned `404` ("no longer available to new users"); and `gemini-3.8-flash` timed out (`504 DEADLINE_EXCEEDED`) on inline audio transcription.
+- **Symptom / Error:** `gemini-3.8-flash-lite` returned `404 NOT_FOUND` on `v1beta` (`c-0c37e393`); subsequent diagnostic shell probes showed `gemini-2.5-flash` returned `404` ("no longer available to new users") and `gemini-3.8-flash` timed out (`504 DEADLINE_EXCEEDED`) on inline audio transcription (diagnostic probes not logged to `runs.jsonl`).
 - **Root Cause:** Free-tier Gemini model availability shifted across generations, and `gemini-3.8-flash`'s default reasoning budget stalled on inline audio bytes.
-- **Resolution / Workaround:** Probed `client.models.list()` and tested fast inline MP3 (`16 kHz mono`, ~34 KB) across active flash models; `gemini-3.5-flash-lite` (`temperature=0.0`) transcribed all 4 Horn of Africa languages cleanly in `3.3–4.4s` each. Updated `pipeline/providers/gemini.py:transcribe_audio()` default to `gemini-3.5-flash-lite`.
+- **Resolution / Workaround:** Probed `client.models.list()` and tested fast inline MP3 (`16 kHz mono`, ~34 KB) with `temperature=0.0`; `gemini-3.5-flash-lite` transcribed all 4 Horn of Africa languages cleanly in `3.3–4.4s` each (`r20261126T071409Z-0a1994`). Updated `pipeline/providers/gemini.py:transcribe_audio()` and `pipeline/cli.py:ceiling-tts` to use `16 kHz mono MP3`, `temperature=0.0`, and `gemini-3.5-flash-lite`.
 - **Time Lost & Lesson:** ~10 minutes. Always discover available models dynamically via `models.list()` and downsample audio before multimodal ASR evaluation.

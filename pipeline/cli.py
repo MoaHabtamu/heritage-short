@@ -28,20 +28,41 @@ from pipeline.stages.script import run_smoke_tests
 from pipeline.stages.shots import run_shots
 
 
-def _cer(ref: str, hyp: str) -> float:
-    """Compute Character Error Rate (Levenshtein distance / len(ref)) for ceiling TTS audit."""
-    a = "".join(ref.split())
-    b = "".join(hyp.split())
-    if not a:
-        return 0.0 if not b else 1.0
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, start=1):
-        curr = [i] + [0] * len(b)
-        for j, cb in enumerate(b, start=1):
+def _levenshtein(seq_a: list[str] | str, seq_b: list[str] | str) -> int:
+    prev = list(range(len(seq_b) + 1))
+    for i, ca in enumerate(seq_a, start=1):
+        curr = [i] + [0] * len(seq_b)
+        for j, cb in enumerate(seq_b, start=1):
             cost = 0 if ca == cb else 1
             curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
         prev = curr
-    return round(prev[-1] / len(a), 4)
+    return prev[-1]
+
+
+def _strip_punct(text: str) -> str:
+    import re
+
+    return re.sub(r"[.,!?;:\"'—\-፣።፤፥፦፧፨]+", " ", text).strip().lower()
+
+
+def _cer(ref: str, hyp: str, *, strip_punct: bool = False) -> float:
+    """Compute Character Error Rate (Levenshtein distance / len(ref)) for ceiling TTS audit."""
+    r = _strip_punct(ref) if strip_punct else ref
+    h = _strip_punct(hyp) if strip_punct else hyp
+    a = "".join(r.split())
+    b = "".join(h.split())
+    if not a:
+        return 0.0 if not b else 1.0
+    return round(_levenshtein(a, b) / len(a), 4)
+
+
+def _wer(ref: str, hyp: str) -> float:
+    """Compute punctuation-stripped Word Error Rate for cross-script ceiling comparison."""
+    a = _strip_punct(ref).split()
+    b = _strip_punct(hyp).split()
+    if not a:
+        return 0.0 if not b else 1.0
+    return round(_levenshtein(a, b) / len(a), 4)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -287,13 +308,22 @@ def main(argv: list[str] | None = None) -> int:
                         raise
                 transcript, ameta = transcribe_audio(out_wav, language_hint=args.lang_name)
                 cer = _cer(args.text, transcript)
+                cer_np = _cer(args.text, transcript, strip_punct=True)
+                wer = _wer(args.text, transcript)
                 logger.log(
                     stage="ceiling_tts",
                     shot_id=args.lang,
                     provider="google-ai-studio",
                     model=tmeta["model"],
                     executor="api",
-                    params={"lang": args.lang, "voice": args.voice, "asr_model": ameta["model"]},
+                    params={
+                        "lang": args.lang,
+                        "lang_name": args.lang_name,
+                        "voice": args.voice,
+                        "asr_model": ameta["model"],
+                        "tts_ms": tmeta["latency_ms"],
+                        "asr_ms": ameta["latency_ms"],
+                    },
                     seed=None,
                     input_key=f"ceiling-{args.lang}",
                     attempt=1,
@@ -302,24 +332,27 @@ def main(argv: list[str] | None = None) -> int:
                     units=tmeta["units"],
                     list_usd=estimate_list_usd("google-ai-studio", tmeta["model"], tmeta["units"]),
                     outputs=[{"path": str(out_wav.relative_to(base_dir))}],
-                    extra={"cer": cer, "transcript": transcript},
+                    extra={"cer": cer, "cer_no_punct": cer_np, "wer": wer, "transcript": transcript},
                 )
-                print(
-                    json.dumps(
-                        {
-                            "lang": args.lang,
-                            "model": tmeta["model"],
-                            "asr_model": ameta["model"],
-                            "wav": str(out_wav.relative_to(base_dir)),
-                            "reference": args.text,
-                            "transcript": transcript,
-                            "cer": cer,
-                            "latency_ms": tmeta["latency_ms"] + ameta["latency_ms"],
-                        },
-                        indent=2,
-                        ensure_ascii=False,
-                    )
-                )
+                result_row = {
+                    "lang": args.lang,
+                    "lang_name": args.lang_name,
+                    "tts_model": tmeta["model"],
+                    "asr_model": ameta["model"],
+                    "wav": str(out_wav.relative_to(base_dir)),
+                    "tts_ms": tmeta["latency_ms"],
+                    "asr_ms": ameta["latency_ms"],
+                    "reference": args.text,
+                    "transcript": transcript,
+                    "cer": cer,
+                    "cer_no_punct": cer_np,
+                    "wer": wer,
+                }
+                bench_json = base_dir / "outputs" / "ceiling" / "benchmark_results.json"
+                existing = json.loads(bench_json.read_text(encoding="utf-8")) if bench_json.exists() else []
+                existing = [r for r in existing if r.get("lang") != args.lang] + [result_row]
+                bench_json.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                print(json.dumps(result_row, indent=2, ensure_ascii=False))
                 return 0
             except Exception as exc:
                 logger.log(

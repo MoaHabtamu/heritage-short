@@ -15,7 +15,7 @@
       {
         "rev": 1,
         "at": "2026-11-25T23:52:00+03:00",
-        "source": "pre-generation lock after 3-model SamCounscil audit (Opus, Sol, Neon)",
+        "source": "pre-generation lock after multi-model review",
         "changes": [
           "Scoped era props (CRT, lace cloth, CDMA modem) per location instead of global style block so modern and graduation shots have zero prompt leakage",
           "Added dad_now, narrator_adult, graduation_courtyard, and family_living_room_now to resolve Shot 8 age/daylight contradiction and replace Shot 9 window-reflection with a Shot 5 visual bookend",
@@ -25,13 +25,13 @@
       {
         "rev": 2,
         "at": "2026-11-26T08:46:00+03:00",
-        "source": "post-render craft & continuity fixes (author audio edit on s09 + 3-model SamCounscil Round 3 audit)",
+        "source": "post-render craft & continuity fixes (author audio edit on s09 + multi-model review)",
         "changes": [
           "Removed repeated opening 'አባዬ፣' from s09 Amharic narration per author listening review (regenerated narration:s09 only)",
           "Synced all 9 shot duration_s values to measured narration slots (82.0s narrative + 3.0s end card = 85.0s, fitting inside seed 101's 85.34s active musical phrase with zero loop seam and zero Ken Burns freeze tails)",
           "Switched s08 graduation climax from Wan 2.2 to smooth Ken Burns on s08 #3 after Wan lens-flare washed out Dad's face and exited frame (E07)",
           "Refined s03 and s06 prompts with explicit East African Ethiopian family features (rich warm brown skin, natural braided/coiled hair, clean-shaven Dad) so the full 6-person family matches across shots (E08)",
-          "Tuned s06 v916.focus_x (0.78) and s09 h169.focus_y (0.58) so zero faces are bisected in 9:16 and Dad's glowing phone stays visible in 16:9",
+          "Tuned s06 v916.focus_x (0.78) and s09 h169.focus_y (0.50) so zero faces are bisected in 9:16 and Dad retains clean headroom in 16:9",
           "Lowered mix.true_peak_db to -1.5 dBTP so post-AAC true peak stays strictly <= -1.0 dBTP, updated music cues to 85.0s timeline, and documented ACE-Step seed 101 selection metrics (E09)"
         ]
       }
@@ -244,7 +244,7 @@
       ],
       "location": "family_living_room",
       "keyframe": {
-        "prompt": "Warm medium over-the-shoulder shot from behind an East African Ethiopian family of six with rich warm brown skin and natural tightly coiled or braided black hair, tightly grouped in the central third of a dim wood-paneled Addis Ababa living room: father seated in his worn earth-toned brown jacket in front of a softly glowing curved beige CRT monitor, Ethiopian mother with natural braided hair standing right beside his chair along with two Ethiopian older sisters with braided hair, an older brother, and the nine-year-old boy in a cozy knit sweater leaning closely over Dad's shoulders looking eagerly toward the bright screen, warm tungsten rim light on their faces and shoulders",
+        "prompt": "Warm medium over-the-shoulder shot from behind an East African Ethiopian family of six with rich warm brown skin, tightly grouped in the central third of a dim wood-paneled Addis Ababa living room: clean-shaven Ethiopian father in his 40s wearing his worn earth-toned brown jacket seated in front of a softly glowing curved beige CRT monitor; right behind his chair stands an Ethiopian mother in her 40s wearing a traditional white cotton netela shawl draped over her shoulders, flanked closely by two teenage Ethiopian older sisters with braided black hair, one teenage older brother, and one nine-year-old boy in a cozy knit sweater leaning eagerly toward the bright monitor, warm tungsten rim light on their faces and shoulders",
         "seed": 1103,
         "refs": [],
         "selected": 0
@@ -271,7 +271,7 @@
       },
       "framing": {
         "v916": {
-          "focus_x": 0.5,
+          "focus_x": 0.62,
           "focus_y": 0.46
         },
         "h169": {
@@ -556,7 +556,7 @@
         },
         "h169": {
           "focus_x": 0.5,
-          "focus_y": 0.58
+          "focus_y": 0.5
         }
       }
     }

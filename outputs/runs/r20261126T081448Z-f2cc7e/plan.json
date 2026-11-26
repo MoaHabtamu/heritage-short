@@ -1,0 +1,230 @@
+{
+  "run_id": "r20261126T081448Z-f2cc7e",
+  "generated_at": "2026-11-26T08:14:48.098074+00:00",
+  "items": [
+    {
+      "stage": "narration",
+      "item_id": "s01",
+      "cache_key": "85867b2fe0c8632c",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s02",
+      "cache_key": "9635fea42aa21f18",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s03",
+      "cache_key": "f10a80c18903858c",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s04",
+      "cache_key": "f591b8b981620ee6",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s05",
+      "cache_key": "26d804396ee90f81",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s06",
+      "cache_key": "c08a39fd86db6627",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s07",
+      "cache_key": "7b9499a1ac24e165",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s08",
+      "cache_key": "5e2e18119738f641",
+      "engine": "gemini-3.8-flash-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "narration",
+      "item_id": "s09",
+      "cache_key": "1d869c6465edfdc4",
+      "engine": "gemini-3.8-flash-lite-tts",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s01",
+      "cache_key": "c65c141899f6c6ae",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s02",
+      "cache_key": "d01aada3ffb85dcd",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s03",
+      "cache_key": "231ac79c448e1249",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s04",
+      "cache_key": "368b255782efbcd1",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s05",
+      "cache_key": "535a4b921d8eb06b",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s06",
+      "cache_key": "52c03665a6ef556e",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s07",
+      "cache_key": "4ea2c1bc7266e74d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:text_only",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s08",
+      "cache_key": "346320eebdd3945d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "keyframes",
+      "item_id": "s09",
+      "cache_key": "4622f44515392a0d",
+      "engine": "@cf/black-forest-labs/flux-2-klein-4b:ref_conditioned",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s01",
+      "cache_key": "50090de949b1b1f8",
+      "engine": "kenburns",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s02",
+      "cache_key": "0719b52d0eddc625",
+      "engine": "wan",
+      "status": "HIT",
+      "reason": "cached wan clip"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s03",
+      "cache_key": "ccd6868670aefda1",
+      "engine": "kenburns",
+      "status": "MISS",
+      "reason": "keyframe or motion changed"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s04",
+      "cache_key": "2a8dab8f2a8d2dc8",
+      "engine": "wan",
+      "status": "HIT",
+      "reason": "cached wan clip"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s05",
+      "cache_key": "abb153d4fb188e67",
+      "engine": "wan",
+      "status": "HIT",
+      "reason": "cached wan clip"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s06",
+      "cache_key": "51d3a22f2a9aecdf",
+      "engine": "kenburns",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s07",
+      "cache_key": "7616f98ce1c36726",
+      "engine": "kenburns",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s08",
+      "cache_key": "65c965336c1ad3ed",
+      "engine": "kenburns",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "shots",
+      "item_id": "s09",
+      "cache_key": "6a7cec6a6365e77e",
+      "engine": "kenburns",
+      "status": "HIT",
+      "reason": "cached"
+    },
+    {
+      "stage": "music",
+      "item_id": "score",
+      "cache_key": "7c39d503c712a99e",
+      "engine": "ACE-Step/ACE-Step-1.5",
+      "status": "HIT",
+      "reason": "cached"
+    }
+  ]
+}
